@@ -178,6 +178,25 @@ deleted 6.9%, no time 1.7%, outlier 0.7%. Qualifying clean laps are flying
 laps only (0 clean laps that aren't flying). Madrid 2026: median clean lap per
 driver against finishing position has a Spearman rank correlation of 0.926.
 
+## Step 3: dimensions (`sql/models/29_…` to `36_…`)
+
+Built after `fct_laps`; checked by the queries in `sql/checks/` (each returns
+the rows breaking a rule, so zero rows means pass; `build.py` exits with
+status 1 if any fails).
+
+| Table | Grain / key | Rules and evidence |
+|---|---|---|
+| `dim_season` (5) | year | `regulation_era`: '2022-2025' (ground-effect era, from 2022) or '2026+' (new chassis and power-unit rules). Counts of Grands Prix, cancelled and testing meetings. |
+| `dim_circuit` (28) | circuit_key | Lists every `location` and meeting name the circuit has had (e.g. 22: Monaco / Monte Carlo; 63: Sakhir / Bahrain). `circuit_short_name` is the same in every meeting of a circuit. |
+| `dim_meeting` (126) | meeting_key | `round_number` counts Grands Prix in date order per season; null for testing (meeting name contains "Testing") and cancelled meetings. Checked to run 1..n per season (2025: 24; 2026: 23 incl. Qatar and Abu Dhabi to come). |
+| `dim_session` (619) | session_key | `local_start` / `local_date` = UTC start + `gmt_offset` (Las Vegas 2025: 22 Nov local, 23 Nov UTC). `is_sprint` for 'Sprint' / 'Sprint Qualifying'. `has_lap_data`. |
+| `dim_team` (21) | team_key = `<year>_<slug(team_name)>` | One row per team per season (names change: Kick Sauber → Audi). `team_colour` is the season's most common value: OpenF1 changed every 2025 team's colour mid-season. |
+| `dim_driver` (26) | driver_key = `slug(first_name + last_name)` | Within a season, `(year, driver_number)` is one person; across seasons numbers change (Norris #4 → #1, Verstappen #1 → #3). Names differ only in accents (Câmara / Camara, #51 2026), which the slug strips; display names prefer the accented spelling. Codes are stable here but reused across eras (MSC), so not the key. |
+| `dim_entry` (942) | (meeting_key, driver_key) | From each weekend's Qualifying driver list, so a driver missing from the race files still has an entry (Stroll, Barcelona 2025). No race driver is missing from its Qualifying list. Holds the team that weekend (see the mid-season moves in `data_quirks.md`). |
+
+`slug()` (macro in `29_macros.sql`): accents stripped, lower case, runs of
+other characters → one underscore.
+
 ## Known limitations
 
 - Qualifying in-laps can't be identified (`is_pit_in_lap` is null), so

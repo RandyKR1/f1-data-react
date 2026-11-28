@@ -304,6 +304,24 @@ not-yet-run Qatar and Abu Dhabi 2026. What it showed:
   the formula1.com winner name (e.g. "Kimi Antonelli"), and `team_name`
   equals the formula1.com team for every winner.
 
+## Driver numbers, names and seats change (found building the dimensions, 28 November 2026)
+
+- **Driver numbers change between seasons:** Norris #4 (2025) → #1 (2026),
+  Verstappen #1 → #3. Within a season a number is always one person. Use
+  `dim_driver.driver_key`, not the number, across seasons.
+- **Names can lose their accents:** #51 in 2026 is "Rafael Câmara" at São
+  Paulo and "Rafael Camara" at Las Vegas.
+- **Mid-season seat changes:** 2025: Lawson and Tsunoda swapped Red Bull
+  Racing / Racing Bulls seats from round 3; Doohan drove Alpine's second car in
+  rounds 1-6, Colapinto from round 7. 2026: Lawson drove for Red Bull Racing in
+  rounds 12-14 (Hadjar out, Tsunoda in Lawson's Racing Bulls seat) and returned
+  to Racing Bulls from round 15; at Haas, Ocon drove rounds 1-18, Hirakawa
+  round 19 and Câmara rounds 20-21.
+- **A qualifier can be missing from the race files:** Stroll, Barcelona 2025,
+  is in the Qualifying driver list but not in the race's drivers or results.
+- **Team colours changed in mid-2025:** every 2025 team has two `team_colour`
+  values.
+
 ## `location` names change between seasons: group venues by `circuit_key`
 
 OpenF1 names the 2026 Monaco round's `location` **"Monte Carlo"**, while
