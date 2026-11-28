@@ -111,7 +111,7 @@ One row per lap-deletion or reinstatement message (1,152: 1,145 deletions,
 | Reinstatements match through the deletion they undo (same driver, same time or lap, earlier) | Leclerc set 1:40.101 on laps 26 and 38 at Las Vegas 2026; the reinstatement undoes the lap-38 deletion. All 7 resolve. |
 | Unmatched deletions aren't flagged | 35 of 1,145 (96.9% matched): 23 qualifying messages with neither a lap number nor a time (14 double yellow, 9 "NEXT LAP PIT"), 10 at Baku 2025 Qualifying (no lap data), 2 at Miami 2025 Race (laps 16-17 missing). |
 
-## `fct_laps` (`sql/models/20_fct_laps.sql`)
+## `fct_laps` (`sql/models/40_fct_laps.sql`)
 
 One row per driver per lap per session: always exactly the rows of
 `stg_laps` (65,106), with the key `(session_key, driver_number, lap_number)`
@@ -196,6 +196,27 @@ status 1 if any fails).
 
 `slug()` (macro in `29_macros.sql`): accents stripped, lower case, runs of
 other characters → one underscore.
+
+## Step 3: fact tables (`sql/models/40_…` to `45_…`)
+
+Every fact links to the dimensions by `session_key` (→ `dim_session`),
+`meeting_key` (→ `dim_meeting`) and, for driver-level facts, `driver_key` and
+`team_key` from `dim_entry` on `(meeting_key, driver_number)`: the driver's
+team that weekend. `fct_laps` moved from `20_` to `40_` so it builds after the
+dimensions. Checks in `sql/checks/fct_*`: unique, non-null keys and no orphans.
+
+| Table | Grain / key | Source (rows) | Notes |
+|---|---|---|---|
+| `fct_laps` | driver × lap × session; `(session_key, driver_number, lap_number)` | `stg_laps` (65,106) | Adds `driver_key`, `team_key`; all flags as in Step 2. |
+| `fct_stints` | driver × stint × session; `(session_key, driver_number, stint_number)` | `stints_clean` (6,976) | `laps_in_stint`, `tyre_age_at_end` (null for the 1 backwards stint), `stint_reliable`, `lap_end_inferred`, `lap_end_raw`. |
+| `fct_pit_stops` | pit-lane pass; `(session_key, driver_number, lap_number)` | `pit_clean` (4,375) | `is_red_flag_stop`: the window `date ± lane_duration` overlaps a red-flag period. Kept, not removed. `pit.date` isn't consistent for red-flag stops: normally ~20 s after the in-lap ends, but the pit exit at Monza and Zandvoort 2026 and the entry at Monte Carlo 2026, so `date` alone misses all of Monza. 368 flagged: races 92 (Monza 21, Zandvoort 21, Monte Carlo 25, Mexico City 25, incl. cars in the pit lane at the red flag or sent out at the restart, lane 55-65 s), qualifying 276 (garage visits overlapping a red flag). Barcelona 2026's 778 s repair stop isn't flagged. `is_pit_lane_start`: the 9 race rows with no lane time. |
+| `fct_positions` | driver × position update; `(session_key, date, driver_number)` | `position_clean` (78,334) | — |
+| `fct_weather` | reading; `(session_key, date)` | `stg_weather` (11,133) | Session-level: no driver or team keys. |
+| `fct_starting_grid` | driver × race grid; `(race_session_key, driver_number)` | `stg_starting_grid` (942) | Grid is filed under the Qualifying session; `race_session_key` is the 'Race' in the same meeting (all 45 grids → 45 distinct races). Sprint grids would pair 'Sprint Qualifying' → 'Sprint' the same way. |
+
+**Reconciliation:** each fact has exactly its source's rows, and its source
+columns are identical (EXCEPT ALL both ways = 0 rows for all six). No driver-
+level fact row is missing `driver_key` or `team_key`.
 
 ## Known limitations
 

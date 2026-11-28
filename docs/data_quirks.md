@@ -491,6 +491,15 @@ How neutralizations appear in `race_control` (2025-2026 Race and Qualifying):
   91.693 s) were void with no message. Bearman, Imola 2025 Qualifying: a
   76.077 s lap ending at the red flag was only logged as "UNDER REVIEW".
 
+## `pit.date` during red flags (found building `fct_pit_stops`, 28 November 2026)
+
+For a normal race stop, `pit.date` is ~20 s after the in-lap ends (median;
+5th-95th percentile 0.7-30 s). For cars that sat in the pit lane through a red
+flag it isn't consistent: at Monza and Zandvoort 2026 it's the pit **exit**
+(Monza: 13:39:08-13:40:00, just after the 13:39:00 resumption, with
+`lane_duration` ~1,840 s), while at Monte Carlo 2026 it's the entry. Test
+red-flag overlap on `date ± lane_duration`, not on `date` alone.
+
 ## Red flags aren't always in the `flag` column
 
 `race_control` logs red flags in more than one way:

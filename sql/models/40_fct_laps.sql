@@ -11,6 +11,10 @@
 --                 are only unique within a session, and (session_key,
 --                 driver_number) is unique in stg_drivers, so each lap matches
 --                 at most one driver. A lap with no driver row keeps nulls.
+--   dim_entry     LEFT JOIN on (meeting_key, driver_number), unique in
+--                 dim_entry: adds driver_key (stable across seasons) and
+--                 team_key (the driver's team that weekend). Every lap matches
+--                 an entry. (fct_laps builds after the dimensions, hence 40_.)
 --   stints_clean  (sql/models/12_stints_clean.sql: stray and zero-length
 --                 stints removed, DNF last stints extended by one lap.)
 --                 A lap can fall inside zero, one or several stints when the
@@ -248,8 +252,10 @@ SELECT
     s.session_name,
     s.session_type,
 
-    -- Driver (from the same session's driver list)
+    -- Driver (from the same session's driver list) and keys to the dimensions
     l.driver_number,
+    e.driver_key,
+    e.team_key,
     d.name_acronym,
     d.team_name,
     d.team_colour,
@@ -302,6 +308,9 @@ LEFT JOIN pit_in_laps AS pi
   ON  pi.session_key   = l.session_key
   AND pi.driver_number = l.driver_number
   AND pi.lap_number    = l.lap_number
+LEFT JOIN dim_entry AS e
+  ON  e.meeting_key   = s.meeting_key
+  AND e.driver_number = l.driver_number
 LEFT JOIN driver_stints AS ds
   ON  ds.session_key   = l.session_key
   AND ds.driver_number = l.driver_number
