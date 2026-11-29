@@ -218,6 +218,40 @@ dimensions. Checks in `sql/checks/fct_*`: unique, non-null keys and no orphans.
 columns are identical (EXCEPT ALL both ways = 0 rows for all six). No driver-
 level fact row is missing `driver_key` or `team_key`.
 
+## Step 3: complete results (`sql/models/46_fct_results.sql`)
+
+`fct_results`: one row per entered driver per session (Race and Qualifying),
+key `(session_key, driver_key)`. Built from `dim_entry` × the weekend's two
+sessions, left-joined to `stg_session_result`, so a driver without a result row
+still has one: 942 entries × 2 = 1,884 rows; 1,877 have a result row.
+
+| `result_status` | Rule (first match wins) | Rows |
+|---|---|---|
+| Missing from results | no session_result row | 7: Stroll Barcelona 2025 Race; Qualifying: Bortoleto São Paulo 2025, Verstappen / Stroll / Sainz Melbourne 2026, Stroll / Bearman Madrid 2026 (no flying lap, 0-2 laps, but on the grid) |
+| the text code (`RT`) | `position_status` set | 1 (Hadjar, Marina Bay 2026 Q) |
+| DSQ | `dsq` | 6 (races) |
+| DNS | `dns` | 13 race, 1 qualifying |
+| Race: DNF | `dnf`, no position | 118 |
+| Race: DNF, classified | `dnf` with a position (covered enough distance) | 15 |
+| Race: Lapped +N | position and `laps_behind` | 216 (+1: 170, +2: 38, +3: 6, +4: 2) |
+| Race: Finished | position, lead lap | 571 |
+| Race: Not classified | no position, `laps_behind` | 2 (Stroll +15 Melbourne 2026, Albon +11 Barcelona 2026) |
+| Qualifying: DNF, classified | position and `dnf` (time set before stopping) | 11 |
+| Qualifying: Classified | position | 914 |
+| Qualifying: DNF | `dnf`, no position | 3 |
+| Qualifying: Excluded | no position, a Q time, no flags | 5 (Albon, Sainz Marina Bay 2025; Hadjar Miami 2026; Lawson Mexico City 2026; Bearman Las Vegas 2026) |
+| Qualifying: No time | no position, no time, no flags | 1 (Ocon, Baku 2025) |
+
+**Validation:** race winners match the official reference for 45 of 45 races
+(local date, name, team, laps; check `fct_results_winners_official`). Race
+points follow 25-18-15-12-10-8-6-4-2-1 for P1-P10 and 0 otherwise in every
+race (101 per race; no fastest-lap point, abolished for 2025; check
+`fct_results_points_system`). Every entered driver has exactly one row per
+session (check `fct_results_one_row_per_entry`). `grid_position` /
+`positions_gained` come from `fct_starting_grid` and are present for every race
+row. `build.py` now runs from the repo root, so checks can read
+`docs/reference/` files.
+
 ## Known limitations
 
 - Qualifying in-laps can't be identified (`is_pit_in_lap` is null), so

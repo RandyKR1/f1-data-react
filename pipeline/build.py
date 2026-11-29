@@ -27,6 +27,7 @@ Run from anywhere:
 """
 
 import argparse
+import os
 import re
 import sys
 import time
@@ -120,6 +121,9 @@ def run_load():
 
 def main():
     args = parse_args()
+    # SQL files and checks can read repo files by relative path
+    # (e.g. docs/reference/official_race_results.csv), wherever this is run from.
+    os.chdir(ingest.REPO_ROOT)
     files = sql_files()
     if not files:
         sys.exit("No .sql files found in " + ", ".join(str(d) for d in SQL_DIRS))

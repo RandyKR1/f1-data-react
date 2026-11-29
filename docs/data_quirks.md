@@ -57,12 +57,18 @@ Found while building `stg_session_result` (2025-2026 Race and Qualifying):
   Qualifying). Other outcomes come only from the `dnf` / `dns` / `dsq` flags
   or a null position. They're never text codes.
 
+- **Qualifying entrants can be missing from `session_result` entirely:**
+  Bortoleto (São Paulo 2025), Verstappen, Stroll and Sainz (Melbourne 2026),
+  Stroll and Bearman (Madrid 2026). None set a flying lap (0-2 laps), yet all
+  are on the race's starting grid. `fct_results` keeps them as "Missing from
+  results".
+
 ### Planned rules (not applied in staging)
 
 - **Pace analysis excludes qualifying times where `position` is null.** That
   removes the rows above, whose times didn't count, and also DNS and other
   unclassified rows.
-- **The Step 3 complete results table gets one `result_status` column** that
+- **Done (Step 3, `fct_results`): one `result_status` column** that
   summarizes each row: for example `Finished`, `Lapped`, `Not classified`,
   `DNF`, `DNS`, `DSQ`, or the text code itself (`RT`). Then nobody has to
   combine `position`, `laps_behind` and the three flags by hand.
