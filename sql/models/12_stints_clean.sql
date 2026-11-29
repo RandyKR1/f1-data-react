@@ -116,6 +116,8 @@ SELECT
     k.compound,
     k.tyre_age_at_start,
     g.driver_number IS NULL                     AS stint_reliable,    -- rule 4
+    k.compound_raw,                             -- as OpenF1 sent it ('UNKNOWN' kept), for the app export
+    k.source_row,                               -- position in the source file (API order)
     k.source_file
 FROM kept AS k
 LEFT JOIN dnf_extend AS x

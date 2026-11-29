@@ -7,6 +7,10 @@
 --              positions are updated at the same moment.
 -- Source:      raw_position (one file per session, data/raw/position/year=YYYY/)
 --
+-- source_row: the row's position in its source file, i.e. the order the API
+-- returned it in. Kept, like source_file, for traceability and so the app
+-- export can write rows in the API's order.
+--
 -- Cleaned only: columns listed explicitly, date as TIMESTAMPTZ, duplicates on
 -- the natural key removed. The raw `year` column comes from the folder name,
 -- not the API, so it's left out. No business logic: stray positions (e.g. 23
@@ -20,6 +24,7 @@ SELECT
     driver_number,
     CAST(date AS TIMESTAMPTZ)   AS date,
     position,
+    row_number() OVER (PARTITION BY source_file ORDER BY rowid) AS source_row,  -- position in the source file (the API's order)
     source_file
 FROM raw_position
 -- Raw data is stored file by file, so the same update could appear twice

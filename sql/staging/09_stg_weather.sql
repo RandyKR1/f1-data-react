@@ -6,6 +6,10 @@
 --              nulls.
 -- Source:      raw_weather (one file per session, data/raw/weather/year=YYYY/)
 --
+-- source_row: the row's position in its source file, i.e. the order the API
+-- returned it in. Kept, like source_file, for traceability and so the app
+-- export can write rows in the API's order.
+--
 -- Cleaned only: columns listed explicitly, date as TIMESTAMPTZ, rainfall as
 -- BOOLEAN, duplicates on the natural key removed. The raw `year` column comes
 -- from the folder name, not the API, so it's left out. No business logic.
@@ -24,6 +28,7 @@ SELECT
     -- OpenF1 sends rainfall as the number 0 or 1 (only those two values in
     -- raw). It's a yes/no flag, so store it as BOOLEAN: 1 -> true, 0 -> false.
     CAST(rainfall AS BOOLEAN)   AS rainfall,
+    row_number() OVER (PARTITION BY source_file ORDER BY rowid) AS source_row,  -- position in the source file (the API's order)
     source_file
 FROM raw_weather
 -- Raw data is stored file by file, so the same reading could appear twice

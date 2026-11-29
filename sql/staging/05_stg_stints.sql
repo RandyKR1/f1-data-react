@@ -4,6 +4,10 @@
 -- Natural key: (session_key, driver_number, stint_number)
 -- Source:      raw_stints (one file per session, data/raw/stints/year=YYYY/)
 --
+-- source_row: the row's position in its source file, i.e. the order the API
+-- returned it in. Kept, like source_file, for traceability and so the app
+-- export can write rows in the API's order.
+--
 -- Cleaned only: columns listed explicitly, the placeholder compound 'UNKNOWN'
 -- turned into NULL, duplicates on the natural key removed. The raw `year`
 -- column comes from the folder name, not the API, so it's left out (take it
@@ -25,6 +29,8 @@ SELECT
     -- every missing compound looks the same. Other values are kept as sent.
     NULLIF(compound, 'UNKNOWN') AS compound,        -- SOFT / MEDIUM / HARD / INTERMEDIATE / WET
     tyre_age_at_start,                              -- laps already on the tyres when the stint began
+    compound AS compound_raw,                       -- as sent, incl. 'UNKNOWN' (for the app export)
+    row_number() OVER (PARTITION BY source_file ORDER BY rowid) AS source_row,  -- position in the source file (the API's order)
     source_file
 FROM raw_stints
 -- Raw data is stored file by file, so the same stint could appear twice (e.g.

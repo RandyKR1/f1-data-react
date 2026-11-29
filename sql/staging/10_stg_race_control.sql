@@ -14,6 +14,10 @@
 -- Source:      raw_race_control (one file per session,
 --              data/raw/race_control/year=YYYY/)
 --
+-- source_row: the row's position in its source file, i.e. the order the API
+-- returned it in. Kept, like source_file, for traceability and so the app
+-- export can write rows in the API's order.
+--
 -- Cleaned only: columns listed explicitly, date as TIMESTAMPTZ, fully
 -- identical rows removed. category, flag, scope, sector, lap_number and
 -- qualifying_phase are kept exactly as sent. The raw `year` column comes from
@@ -34,6 +38,7 @@ SELECT
     lap_number,                 -- races only; can be 0 before the start
     qualifying_phase,           -- 1/2/3 in qualifying; null otherwise
     message,
+    row_number() OVER (PARTITION BY source_file ORDER BY rowid) AS source_row,  -- position in the source file (the API's order)
     source_file
 FROM raw_race_control
 -- Raw data is stored file by file, so a message could be stored twice (e.g. a

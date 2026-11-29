@@ -33,7 +33,8 @@ SELECT
          THEN st.tyre_age_at_start + st.lap_end - st.lap_start END            AS tyre_age_at_end,
     st.stint_reliable,
     st.lap_end_inferred,
-    st.lap_end_raw
+    st.lap_end_raw,
+    st.compound_raw
 FROM stints_clean AS st
 JOIN dim_session AS s USING (session_key)
 LEFT JOIN dim_entry AS e

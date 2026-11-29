@@ -17,7 +17,8 @@ SELECT
     e.driver_key,
     e.team_key,
     p.date,
-    p.position
+    p.position,
+    p.source_row                -- position in the source file (API order)
 FROM position_clean AS p
 JOIN dim_session AS s USING (session_key)
 LEFT JOIN dim_entry AS e

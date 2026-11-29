@@ -252,6 +252,24 @@ session (check `fct_results_one_row_per_entry`). `grid_position` /
 row. `build.py` now runs from the repo root, so checks can read
 `docs/reference/` files.
 
+## App export from the models
+
+`pipeline/export.py` reads the cleaned models (see `docs/data_model.md`,
+"What the app reads"), so rows the cleaning removed never reach the app. To
+keep the JSON exactly OpenF1-shaped, staging carries two traceability columns:
+`source_row` (a row's position in its source file, so rows keep the API's
+order) and `stints.compound_raw` (the compound as sent, incl. 'UNKNOWN'). The
+export writes OpenF1's stint values (`lap_end_raw`, `compound_raw`); the
+inferred DNF lap and 'UNKNOWN' → NULL stay analysis-only.
+
+Re-exporting all 90 sessions from the models (29 November 2026): 84 files
+byte-identical, `index.json` identical, 6 changed. The only changes are the
+26 removed stints: Spielberg 2025 Qualifying 12 (cars not in the session),
+Melbourne 2025 Race 4, Monaco 2025 Race 4, Monte Carlo 2026 Race 3, Kuala
+Lumpur 2026 Race 2, Montréal 2026 Race 1 (zero-length). The P23 positions and
+the #236 pit row aren't in any session file (pit isn't exported, and the
+fallback position list is only written for sessions without results).
+
 ## Known limitations
 
 - Qualifying in-laps can't be identified (`is_pit_in_lap` is null), so

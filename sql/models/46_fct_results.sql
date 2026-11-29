@@ -83,6 +83,12 @@ SELECT
     g.grid_position,
     CASE WHEN en.session_name = 'Race' THEN g.grid_position - r.position END AS positions_gained,
     r.session_key IS NOT NULL AS has_result_row,
+    -- The original JSON text, so the app export can write the API's exact values
+    -- (e.g. the winner's gap is the integer 0, not 0.0)
+    r.position_raw,
+    r.duration_raw,
+    r.gap_to_leader_raw,
+    r.source_row,
     CASE
         WHEN r.session_key IS NULL          THEN 'Missing from results'
         WHEN r.position_status IS NOT NULL  THEN r.position_status

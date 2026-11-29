@@ -21,6 +21,10 @@
 -- sessions aren't in the data yet (their duration is a best lap, not a race
 -- time): their parsed columns would stay null, with the values kept in *_raw.
 --
+-- source_row: the row's position in its source file, i.e. the order the API
+-- returned it in. Kept, like source_file, for traceability and so the app
+-- export can write rows in the API's order.
+--
 -- Cleaned only: decoding and explicit columns, duplicates on the natural key
 -- removed. The raw `year` column comes from the folder name, not the API, so
 -- it's left out. No business logic: no positions filled in, no gaps
@@ -75,6 +79,7 @@ SELECT
     r.duration      AS duration_raw,
     r.gap_to_leader AS gap_to_leader_raw,
 
+    row_number() OVER (PARTITION BY r.source_file ORDER BY r.rowid) AS source_row,  -- position in the source file (the API's order)
     r.source_file
 FROM raw_session_result AS r
 LEFT JOIN stg_sessions AS s USING (session_key)

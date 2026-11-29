@@ -4,6 +4,10 @@
 -- Natural key: (session_key, driver_number, lap_number)
 -- Source:      raw_laps (one file per session, data/raw/laps/year=YYYY/)
 --
+-- source_row: the row's position in its source file, i.e. the order the API
+-- returned it in. Kept, like source_file, for traceability and so the app
+-- export can write rows in the API's order.
+--
 -- Cleaned only: columns listed explicitly, date_start as TIMESTAMPTZ,
 -- duplicates on the natural key removed. Lap and sector times stay in seconds
 -- as sent (null where OpenF1 has none). The raw `year` column comes from the
@@ -29,6 +33,7 @@ SELECT
     segments_sector_1,                              -- list of mini-sector status codes, kept as a list
     segments_sector_2,
     segments_sector_3,
+    row_number() OVER (PARTITION BY source_file ORDER BY rowid) AS source_row,  -- position in the source file (the API's order)
     source_file
 FROM raw_laps
 -- Raw data is stored file by file, so the same lap could appear twice (e.g. a

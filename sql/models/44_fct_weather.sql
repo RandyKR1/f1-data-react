@@ -18,6 +18,8 @@ SELECT
     w.pressure,
     w.wind_speed,
     w.wind_direction,
-    w.rainfall
+    w.rainfall,
+    w.source_row,               -- position in the source file (API order)
+    w.source_file               -- its Parquet schema holds the API's field order (the app export uses it)
 FROM stg_weather AS w
 JOIN dim_session AS s USING (session_key);

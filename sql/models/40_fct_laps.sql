@@ -285,6 +285,7 @@ SELECT
     l.i1_speed,
     l.i2_speed,
     l.st_speed,
+    l.source_row,                                       -- position in the source file (API order)
 
     -- Tyres (null unless exactly one stint matched)
     m.stint_number,
