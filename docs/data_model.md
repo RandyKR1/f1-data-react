@@ -3,7 +3,8 @@
 The modelled tables in `data/f1.duckdb`, built by `python pipeline/build.py`
 (raw Parquet → `raw_*` → `sql/staging/` → `sql/models/`, then the checks in
 `sql/checks/`). The rules behind every table are in `docs/cleaning_rules.md`;
-the data's oddities are in `docs/data_quirks.md`.
+the data's oddities are in `docs/data_quirks.md`; the latest check results
+are in `docs/quality_report.md`.
 
 ## How the tables connect
 

@@ -12,7 +12,10 @@ the data itself: `docs/data_quirks.md`.
 
 `python pipeline/build.py` runs `load.py` (raw Parquet → `raw_*` tables), then
 every file in `sql/staging/` and then `sql/models/`, each in filename order.
-`--no-load` reruns only the SQL. The DuckDB session runs in UTC.
+`--no-load` reruns only the SQL; `--checks-only` reruns only the quality
+checks and the report. The DuckDB session runs in UTC. After the SQL it runs
+the checks in `sql/checks/` and writes `docs/quality_report.md` (see "Step 4:
+quality checks" below); a FAIL check stops the build with exit status 1.
 
 | Layer | Tables |
 |---|---|
@@ -269,6 +272,67 @@ Melbourne 2025 Race 4, Monaco 2025 Race 4, Monte Carlo 2026 Race 3, Kuala
 Lumpur 2026 Race 2, Montréal 2026 Race 1 (zero-length). The P23 positions and
 the #236 pit row aren't in any session file (pit isn't exported, and the
 fallback position list is only written for sessions without results).
+
+## Step 4: quality checks (`sql/checks/`, `docs/quality_report.md`)
+
+Every check is a SELECT returning the rows that break its rule (0 rows =
+pass), headed by `-- severity: FAIL|WARN` and `-- description: …`. FAIL stops
+the build (exit 1); WARN only reports. `build.py` prints a summary table and
+writes `docs/quality_report.md` (check, severity, description, rows returned,
+excepted, status). A file without a valid header counts as a FAIL.
+
+**Exceptions** are listed in `docs/reference/check_exceptions.csv` (check,
+session_key, optional driver_number, reason). The check's SQL stays strict and
+still returns the row; `build.py` reports it as "excepted" with the reason. An
+exception that no longer matches any row (stale) or names an unknown check is
+a WARN, so the list can't silently hide new problems. Current list:
+
+| Check | Row | Reason |
+|---|---|---|
+| `sessions_without_laps` | 9900 Baku 2025 Qualifying | OpenF1 has no laps data (404 after a retry); every other endpoint is present |
+| `drivers_per_session_match_entry` | 9971 Barcelona 2025 Race, #18 | Stroll withdrew after qualifying: in the entry list, not in the race files |
+
+48 checks (34 from Step 3 plus 14 added), all FAIL except one WARN. Added in
+Step 4, with the evidence behind each (29 November 2026):
+
+| Check | Severity | Rule | Evidence |
+|---|---|---|---|
+| `neutral_periods_unique_key`, `lap_deletions_unique_key`, `stints_clean_unique_key`, `pit_clean_unique_key`, `position_clean_unique_key` | FAIL | Natural key unique and never null | Every model now has a key check (0 duplicates, 0 nulls in all five) |
+| `stg_unique_keys` | FAIL | Every staging table with a natural key: unique, no null key part | 12 tables; `stg_race_control` has no natural key |
+| `fct_driver_orphans` | FAIL | Every driver_number in the facts and cleaned tables is in that session's `stg_drivers`; `fct_results` and the grid against `dim_entry` | 0 rows. `fct_results` keeps every entrant by design (Stroll's 'Missing from results' row), so it's compared with the entry list |
+| `fct_laps_impossible_times` | FAIL | Lap or sector ≤ 0; lap < 55 s; lap > 3,600 s; race lap > 600 s not neutralized; qualifying lap ≥ 2.15 × fastest without `is_garage_time` | Fastest lap 63.971 s (Spielberg 2025 Q), shortest sector 15.9 s; garage-time laps up to 1,964.7 s; all 79 race laps over 600 s are neutralized (76 red flag up to 2,434.2 s) |
+| `stints_clean_no_overlaps` | FAIL | No overlapping or backwards stints among reliable stints, using the final (DNF-extended) `lap_end` | One overlap (Melbourne 2025 #30, stints 2 and 4), already `stint_reliable = false` |
+| `drivers_per_session_match_entry` | FAIL | Each Race and Qualifying driver list equals the weekend's `dim_entry`, both ways | 89 of 90 lists match; Barcelona 2025 Race is the exception above |
+| `sessions_without_laps` | FAIL | Every ingested session (one with a driver list) has `fct_laps` rows | 89 of 90; Baku 2025 Qualifying is the exception above. Not-yet-ingested (Lusail 2026) and cancelled sessions have no driver list, so they aren't counted |
+| `fct_laps_clean_lap_share` | WARN | Share of clean laps per session: Race 0.50-0.97, Qualifying 0.20-0.50 | Race 0.583-0.934 (lowest: wet/neutralized Silverstone 2025, Melbourne 2025, Kuala Lumpur 2026); Qualifying 0.249-0.461 (Las Vegas 2025 highest) |
+| `value_ranges_positions` | FAIL | Live positions, result positions and grid slots in 1..the weekend's field size (`dim_entry` count) | 0 rows. The entry list, not the session's list, is the field: Barcelona 2025's race list has 19 drivers but the grid runs to P20 |
+| `value_ranges_compounds` | FAIL | Compounds in SOFT, MEDIUM, HARD, INTERMEDIATE, WET or null; `compound_raw` may also be 'UNKNOWN' | 0 rows (2 'UNKNOWN', 8 null stints; 36 laps without a compound) |
+
+**Deliberate-break test** (29 November 2026, with `--checks-only`, then
+restored by `build.py --no-load`):
+
+- WARN: every lap of Marina Bay 2026 Qualifying (11384) set clean (share 0.314
+  → 1.0). `fct_laps_clean_lap_share` returned that session; status WARN, build
+  exit 0.
+- FAIL: Madrid 2026 Race (11369) #1 lap 10 set to 0 s (was 99.091 s).
+  `fct_laps_impossible_times` returned it as 'not positive'; status FAIL,
+  build exit 1.
+- Exceptions: with the Baku line removed, `sessions_without_laps` failed; a
+  made-up exception was reported as stale.
+- After the rebuild, all 48 checks pass and both values are back.
+
+No model changed in Step 4, so row counts are as in Step 3 (`fct_laps`
+65,106, `stints_clean` 6,976, `fct_results` 1,884 …).
+
+**Raw validator** (`pipeline/validate_raw.py`): the driver-count check no
+longer uses hard-coded season counts (20 / 22). Each session's drivers file
+is compared with its weekend's qualifying entry list (the Qualifying
+session's drivers file, read even when only races are selected), naming any
+driver missing on either side. The position range check uses the same entry
+list as the field size. On 2025-2026 Race and Qualifying the report's
+summary counts are unchanged; the one driver-count WARN now reads "19
+drivers, 20 in the weekend's qualifying entry list; in the entry list but not
+this session: STR #18" (Barcelona 2025).
 
 ## Known limitations
 

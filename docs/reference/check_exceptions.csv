@@ -1,0 +1,3 @@
+check,session_key,driver_number,reason
+sessions_without_laps,9900,,"Baku 2025 Qualifying: OpenF1 returns 404 for laps (six red flags, ~2 h 10 min session). Missing in the 2025 pull and still missing after --retry-no-data on 24 Nov 2026; logged in _no_data.csv. Drivers, results, grid, race control, stints, pit and weather are present. See docs/data_quirks.md, 'Baku 2025 Qualifying: no laps data'."
+drivers_per_session_match_entry,9971,18,"Barcelona 2025 Race: Stroll (#18) qualified but withdrew before the race, so he is in the Qualifying entry list but not in the race's drivers or results. See docs/data_quirks.md, 'A qualifier can be missing from the race files'."

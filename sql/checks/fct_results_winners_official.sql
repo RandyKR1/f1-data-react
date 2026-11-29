@@ -1,6 +1,5 @@
--- fct_results: every official race winner (docs/reference/official_race_results.csv) is
--- position 1 in our Race of that local date, with the same team; and every Race with a
--- result has a winner. Returns mismatches.
+-- severity: FAIL
+-- description: fct_results: every race winner, team and lap count matches docs/reference/official_race_results.csv, and every Race with a result has a winner.
 WITH official AS (
     SELECT CAST(date AS DATE) AS local_date, winner, team, laps
     FROM read_csv('docs/reference/official_race_results.csv', header = true)

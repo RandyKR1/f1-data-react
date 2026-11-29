@@ -617,7 +617,9 @@ for a session that normally takes about an hour.
 ## Findings from the 2025 pull (Race + Qualifying, run 24 November 2026)
 
 48 sessions, 420 requests, 0 rate-limit responses, no undeclared columns.
-The only no-data result was Baku Qualifying `laps` (above).
+The only no-data result was Baku Qualifying `laps` (above). The
+quality check `sessions_without_laps` lists it in
+`docs/reference/check_exceptions.csv` with this reason, rather than skipping it.
 `validate_raw.py --year 2025 --session-name Race,Qualifying` reports
 3 FAIL and 50 WARN. All of them are explained here or in earlier sections:
 

@@ -1,5 +1,5 @@
--- fct_starting_grid: every row links to its dimensions, race_session_key is a Race and
--- qualifying_session_key a Qualifying session in the same meeting.
+-- severity: FAIL
+-- description: fct_starting_grid: rows link to their dimensions; race key is a Race and qualifying key a Qualifying of the same meeting.
 SELECT g.race_session_key, g.qualifying_session_key, g.driver_key, g.team_key FROM fct_starting_grid AS g
 LEFT JOIN dim_session AS r ON r.session_key = g.race_session_key
 LEFT JOIN dim_session AS q ON q.session_key = g.qualifying_session_key

@@ -1,5 +1,5 @@
--- fct_results: every entered driver has exactly one row in the weekend's Race and Qualifying,
--- and every row belongs to an entry.
+-- severity: FAIL
+-- description: fct_results: every entered driver has exactly one row in the weekend's Race and Qualifying, and every row belongs to an entry.
 SELECT e.meeting_key, e.driver_key, s.session_key, count(f.session_key) AS rows_found
 FROM dim_entry AS e
 JOIN dim_session AS s ON s.meeting_key = e.meeting_key AND s.session_name IN ('Race', 'Qualifying')

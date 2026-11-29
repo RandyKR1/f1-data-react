@@ -35,8 +35,10 @@ import ingest  # same folder: reuse its filters, session selection and endpoint 
 REPORT_PATH = ingest.REPO_ROOT / "docs" / "raw_validation_report.md"
 MAX_EXAMPLES = 5
 
-# Expected drivers per session, by season (2026 added Cadillac: 11 teams).
-EXPECTED_DRIVERS = {2023: 20, 2024: 20, 2025: 20, 2026: 22}
+# Expected drivers per session: no hard-coded season counts. Each weekend's
+# entry list is its Qualifying session's drivers file (see load_entry_lists),
+# so a grid that grows (2026: Cadillac, 22 cars) or a stand-in driver needs no
+# change here.
 
 # Natural keys: no two rows should share these values.
 NATURAL_KEYS = {
@@ -157,6 +159,50 @@ def columns_of(con, endpoint):
 def query(con, sql):
     """Run SQL and return a DataFrame."""
     return con.execute(sql).df()
+
+
+def load_entry_lists(con, sessions):
+    """Each weekend's entry list: the drivers file of its Qualifying session.
+
+    Creates two tables:
+      entry_list (meeting_key, driver_number, name_acronym)
+      field_size (session_key, drivers, has_entry_list): per selected session,
+          the entry list's size; or, for a weekend with no Qualifying drivers
+          file (none saved yet), the session's own driver count.
+    Reads the saved schedule and drivers files only, never the API. The
+    Qualifying file is read even if Qualifying isn't among the selected
+    sessions (e.g. --session-name Race).
+    """
+    meetings = set(sessions["meeting_key"])
+    paths = []
+    for year in sorted(sessions["year"].unique()):
+        schedule = ingest.schedule_file("sessions", year)
+        if not schedule.exists():
+            continue
+        quali = pd.read_parquet(schedule)
+        quali = quali[(quali["session_name"] == "Qualifying") & quali["meeting_key"].isin(meetings)]
+        paths += [str(p) for p in (ingest.session_file("drivers", year, k) for k in quali["session_key"])
+                  if p.exists()]
+    if paths:
+        con.execute(f"""
+            CREATE OR REPLACE TABLE entry_list AS
+            SELECT DISTINCT meeting_key, driver_number, name_acronym
+            FROM read_parquet({paths}, union_by_name = true)""")
+    else:
+        con.execute("CREATE OR REPLACE TABLE entry_list "
+                    "(meeting_key BIGINT, driver_number BIGINT, name_acronym VARCHAR)")
+    own_count = ("(SELECT count(DISTINCT d.driver_number) FROM drivers AS d "
+                 "WHERE d.file_session_key = s.session_key)"
+                 if con.execute("SELECT count(*) FROM information_schema.tables "
+                                "WHERE table_name = 'drivers'").fetchone()[0] else "NULL")
+    con.execute(f"""
+        CREATE OR REPLACE TABLE field_size AS
+        SELECT s.session_key,
+               coalesce(e.n, {own_count}) AS drivers,
+               e.n IS NOT NULL AS has_entry_list
+        FROM sel_sessions AS s
+        LEFT JOIN (SELECT meeting_key, count(*) AS n FROM entry_list GROUP BY 1) AS e
+          USING (meeting_key)""")
 
 
 # --- Check 1: inventory -------------------------------------------------------
@@ -405,17 +451,22 @@ def position_as_number(con, endpoint):
 
 
 def check_positions(con, endpoint):
-    """Numeric positions must be between 1 and the season's driver count (WARN).
+    """Numeric positions must be between 1 and the weekend's field size (WARN).
+
+    The field size is the number of drivers in the weekend's qualifying entry
+    list (field_size, from load_entry_lists). Sessions whose weekend has no
+    Qualifying drivers file are compared with their own drivers file instead.
 
     Text codes that aren't numbers (e.g. "RT" for retired, Marina Bay 2026
     Qualifying) are reported as INFO, one per session, naming the drivers.
     """
     number = position_as_number(con, endpoint)
-    cases = " ".join(f"WHEN {y} THEN {n}" for y, n in EXPECTED_DRIVERS.items())
+    field_size = ("(SELECT f.drivers FROM field_size AS f WHERE f.session_key = file_session_key)")
     range_check(con, endpoint,
-                f"{number} < 1 OR {number} > (CASE folder_year {cases} END)",
-                "position outside 1 to the season's driver count",
-                "file_session_key, folder_year, position, * EXCLUDE (filename, file_session_key, folder_year, position)")
+                f"{number} < 1 OR {number} > {field_size}",
+                "position outside 1 to the weekend's field size (qualifying entry list)",
+                f"file_session_key, {field_size} AS field_size, position, "
+                "* EXCLUDE (filename, file_session_key, folder_year, position)")
 
     if number == "position":
         return                        # plain integers: no text codes possible
@@ -442,7 +493,7 @@ def check_value_ranges(con, endpoints):
         range_check(con, endpoint, "lap_number < 1", "lap_number below 1",
                     "file_session_key, lap_number, * EXCLUDE (filename, file_session_key, lap_number)")
 
-    # Positions between 1 and the season's driver count.
+    # Positions between 1 and the weekend's field size (qualifying entry list).
     for endpoint in [e for e in ("session_result", "starting_grid", "position", "overtakes")
                      if e in endpoints]:
         check_positions(con, endpoint)
@@ -467,15 +518,52 @@ def check_value_ranges(con, endpoints):
 # --- Check 7: driver counts ---------------------------------------------------
 
 def check_driver_counts(con):
-    """Each session's drivers file has the season's expected driver count."""
+    """Each session's drivers file matches its weekend's qualifying entry list.
+
+    The entry list is the drivers file of the same meeting's Qualifying
+    session (load_entry_lists), so there are no hard-coded season counts. A
+    driver in the entry list but missing from the session, or the other way
+    round, is a WARN naming the drivers (e.g. Stroll withdrew from Barcelona
+    2025 after qualifying, so the race has 19 of the 20). A session whose
+    weekend has no Qualifying drivers file is reported as INFO.
+    """
     df = query(con, """
-        SELECT file_session_key, folder_year, count(DISTINCT driver_number) AS drivers
-        FROM drivers GROUP BY ALL ORDER BY 1""")
+        SELECT d.file_session_key,
+               count(DISTINCT d.driver_number) AS drivers,
+               any_value(f.drivers) AS entries,
+               any_value(f.has_entry_list) AS has_entry_list
+        FROM drivers AS d
+        JOIN field_size AS f ON f.session_key = d.file_session_key
+        GROUP BY ALL ORDER BY 1""")
     for r in df.itertuples():
-        expected = EXPECTED_DRIVERS.get(r.folder_year)
-        if r.drivers != expected:
+        if not r.has_entry_list:
+            report("Driver counts", "INFO", "drivers",
+                   f"{r.drivers} drivers; no Qualifying drivers file for this weekend to compare with",
+                   session_key=r.file_session_key)
+            continue
+        diff = con.execute(f"""
+            SELECT
+                (SELECT list(e.name_acronym || ' #' || e.driver_number ORDER BY e.driver_number)
+                 FROM entry_list AS e JOIN sel_sessions AS s ON s.meeting_key = e.meeting_key
+                 WHERE s.session_key = {r.file_session_key}
+                   AND e.driver_number NOT IN (SELECT driver_number FROM drivers
+                                               WHERE file_session_key = {r.file_session_key})) AS missing,
+                (SELECT list(d.name_acronym || ' #' || d.driver_number ORDER BY d.driver_number)
+                 FROM drivers AS d JOIN sel_sessions AS s ON s.session_key = d.file_session_key
+                 WHERE d.file_session_key = {r.file_session_key}
+                   AND d.driver_number NOT IN (SELECT driver_number FROM entry_list AS e
+                                               WHERE e.meeting_key = s.meeting_key)) AS extra
+            """).fetchone()
+        missing, extra = list(diff[0] or []), list(diff[1] or [])   # list() is NULL when none
+        if missing or extra:
+            parts = []
+            if missing:
+                parts.append(f"in the entry list but not this session: {', '.join(missing)}")
+            if extra:
+                parts.append(f"in this session but not the entry list: {', '.join(extra)}")
             report("Driver counts", "WARN", "drivers",
-                   f"{r.drivers} drivers, expected {expected} for {r.folder_year}",
+                   f"{r.drivers} drivers, {r.entries} in the weekend's qualifying entry list; "
+                   + "; ".join(parts),
                    session_key=r.file_session_key)
 
 
@@ -670,6 +758,7 @@ def main():
     con.register("sel_sessions", sessions[["session_key", "meeting_key", "year"]])
     register_views(con, files)
     endpoints = sorted(files.loc[files["exists"], "endpoint"].unique())
+    load_entry_lists(con, sessions)   # each weekend's qualifying entry list
 
     check_inventory(files, ingest.load_no_data_pairs())
     check_schemas(con, files)
