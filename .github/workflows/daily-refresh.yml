@@ -77,7 +77,10 @@ jobs:
           fi
 
       - name: Build and check (partial-data scope)
-        run: python pipeline/build.py      # exits 1 if any FAIL check fails
+        # The quality report goes to the runner's temp folder, not the tracked
+        # docs/quality_report.md, so the run modifies no tracked file outside
+        # public/data (a modified tracked file made "git pull --rebase" refuse).
+        run: python pipeline/build.py --report-path "$RUNNER_TEMP/quality_report.md"   # exits 1 if any FAIL check fails
 
       - name: Export to public/data
         run: |
@@ -92,7 +95,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: quality-report
-          path: docs/quality_report.md
+          path: ${{ runner.temp }}/quality_report.md
           if-no-files-found: ignore
 
       - name: Check for data changes
@@ -109,11 +112,14 @@ jobs:
       - name: Commit and push to main
         if: steps.changes.outputs.changed == 'true'
         run: |
+          # Nothing outside public/data should be modified (warn if it is; --autostash below copes)
+          other="$(git status --porcelain --untracked-files=no | grep -v ' public/data/' || true)"
+          if [ -n "$other" ]; then echo "::warning::Tracked files modified outside public/data:"; echo "$other"; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           python pipeline/changed_sessions.py > "$RUNNER_TEMP/commit_message.txt"
           cat "$RUNNER_TEMP/commit_message.txt"
           git add public/data                 # only the app's data, nothing else
           git commit -F "$RUNNER_TEMP/commit_message.txt"
-          git pull --rebase origin main       # in case main moved during the run
+          git pull --rebase --autostash origin main   # in case main moved during the run
           git push origin HEAD:main
