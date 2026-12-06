@@ -25,19 +25,19 @@ const Weather = ({ sessionKey }) => {
 
     const minAirTempCel = getMinBy(weather, "air_temperature")
     const maxAirTempCel = getMaxBy(weather, "air_temperature")
-    const maxAirTempFar = toFahrenheit(maxAirTempCel.air_temperature)
-    const minAirTempFar = toFahrenheit(minAirTempCel.air_temperature)
+    const maxAirTempFar = toFahrenheit(maxAirTempCel?.air_temperature)
+    const minAirTempFar = toFahrenheit(minAirTempCel?.air_temperature)
 
     const minTrackTempCel = getMinBy(weather, "track_temperature");
     const maxTrackTempCel = getMaxBy(weather, "track_temperature");
-    const minTrackTempFar = toFahrenheit(minTrackTempCel.track_temperature)
-    const maxTrackTempFar = toFahrenheit(maxTrackTempCel.track_temperature)
+    const minTrackTempFar = toFahrenheit(minTrackTempCel?.track_temperature)
+    const maxTrackTempFar = toFahrenheit(maxTrackTempCel?.track_temperature)
 
     // Strongest one-minute wind sample of the session (OpenF1 reports m/s)
     const maxWind = getMaxBy(weather, "wind_speed")
-    const maxWindKph = msToKph(maxWind.wind_speed);
-    const maxWindMph = msToMph(maxWind.wind_speed);
-    const windDirection = getWindDirection(maxWind.wind_direction)
+    const maxWindKph = msToKph(maxWind?.wind_speed);
+    const maxWindMph = msToMph(maxWind?.wind_speed);
+    const windDirection = getWindDirection(maxWind?.wind_direction)
 
     const humidity = getAverageBy(weather, "humidity");
 

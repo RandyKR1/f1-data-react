@@ -28,3 +28,10 @@ BuildNotes.md
 *.njsproj
 *.sln
 *.sw?
+
+# Data pipeline
+/data/
+*.duckdb
+.venv/
+/exports/
+__pycache__/
