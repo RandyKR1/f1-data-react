@@ -136,6 +136,19 @@ On a fresh checkout without `data/` (e.g. a scheduled job), add `--skip-exported
 
 The app reads local files by default; set `VITE_DATA_SOURCE=api` in `.env.local` to use the live API instead (see `.env.example`). OpenF1 is unavailable during live F1 sessions.
 
+## How it stays current
+
+A GitHub Actions workflow ([`.github/workflows/daily-refresh.yml`](.github/workflows/daily-refresh.yml)) runs every day at 08:00 UTC on a fresh machine:
+
+1. Downloads this season's Race and Qualifying sessions that aren't exported yet (`ingest.py --skip-exported`).
+2. Builds and checks them (`build.py`, judging only the sessions downloaded).
+3. Exports them (`export.py`).
+4. Commits `public/data` to `main` as a bot, only if something changed, with a message naming the new sessions. If Vercel deploys from `main`, the push publishes it.
+
+If any check fails, the run fails and nothing is committed; the run's quality report is attached as an artifact. The workflow can also be started by hand from the Actions tab (**Daily data refresh → Run workflow**), optionally with `session_keys` to force a re-download of specific sessions.
+
+GitHub pauses scheduled workflows after 60 days without repository activity, and the gap between the last 2026 race and the 2027 opener is longer than that, so the workflow may need re-enabling in the Actions tab before the 2027 season. Details, failure handling and the manual run: [docs/daily_refresh.md](docs/daily_refresh.md).
+
 ## Project status
 
 Building and testing are complete: ingest, cleaning, models, checks, export and the app. The analysis is in progress and will answer three questions:
