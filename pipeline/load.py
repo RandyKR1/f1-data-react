@@ -63,11 +63,36 @@ def sql_text(value):
 
 # --- Loading ------------------------------------------------------------------
 
+# DuckDB types for ingest.SCHEMAS' declared types (used for empty tables).
+# "list" columns are mini-sector codes (BIGINT[] when read from Parquet);
+# "json" columns are JSON text.
+DUCKDB_TYPES = {"Int64": "BIGINT", "float64": "DOUBLE", "string": "VARCHAR",
+                "boolean": "BOOLEAN", "json": "VARCHAR", "list": "BIGINT[]"}
+
+
+def create_empty(con, endpoint):
+    """Create an empty raw_<endpoint> with the columns ingest.py declares for it.
+
+    A partial checkout can lack an endpoint entirely: e.g. the scheduled job's
+    fresh machine holding only a race (starting_grid is filed under the
+    qualifying session, so a race brings none). Staging still needs the table.
+    The columns match a loaded table: the declared ones, the year=YYYY folder
+    as year, and source_file.
+    """
+    columns = [f"{name} {DUCKDB_TYPES[typ]}" for name, typ in ingest.SCHEMAS[endpoint].items()]
+    if "year" not in ingest.SCHEMAS[endpoint]:
+        columns.append("year BIGINT")                 # from the year=YYYY folder
+    columns.append("source_file VARCHAR")
+    con.execute(f"CREATE TABLE raw_{endpoint} ({', '.join(columns)})")
+
+
 def load_endpoint(con, endpoint):
-    """Create raw_<endpoint> from all its Parquet files. Returns the file count."""
+    """Create raw_<endpoint> from all its Parquet files. Returns the file count
+    (0: no files, so the table is created empty, see create_empty)."""
     files = parquet_files(endpoint)
     if not files:
-        print(f"  note: no files for {endpoint}; raw_{endpoint} not created")
+        create_empty(con, endpoint)
+        print(f"  note: no files for {endpoint}; raw_{endpoint} created empty")
         return 0
     # The root prefix is stripped from DuckDB's filename column so that
     # source_file is relative to the repo, whichever folder this runs from.
@@ -165,8 +190,8 @@ def build():
         tables = []
         for endpoint in ENDPOINTS:
             n_files = load_endpoint(con, endpoint)
+            tables.append(f"raw_{endpoint}")
             if n_files:
-                tables.append(f"raw_{endpoint}")
                 print(f"Loaded raw_{endpoint} from {n_files} file(s)")
         load_no_data(con)
         tables.append("raw_no_data")

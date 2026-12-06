@@ -746,6 +746,14 @@ driver problems above and in the 2025 findings, and the "RT" INFO.
 - 2026 uses only the short VSC wording ("VSC DEPLOYED" / "VSC ENDING"), as
   noted in the 2025 findings.
 
+## Weather: track temperature of exactly 0 °C (6 December 2026)
+
+14 `weather` readings in 2026 have `track_temperature` 0.0 (11 sessions, e.g.
+Marina Bay 2026 Qualifying at 14:36:51 UTC, between readings of about 39 °C,
+air 29.8 °C). Each is a single reading; no 2025 session has one. Every other
+track temperature is 12.0-59.0 °C and above the air temperature. They are
+sensor glitches: `fct_weather` sets them to NULL (see `cleaning_rules.md`).
+
 ## Found while building the analysis marts (6 December 2026)
 
 - **Safety Car through the pit lane creates pit rows and one-lap stints.** When

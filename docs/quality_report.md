@@ -1,10 +1,12 @@
 # Quality report
 
-Generated 2026-12-06 18:59 UTC by `pipeline/build.py` from `data/f1.duckdb`. Checks are in `sql/checks/`; each returns the rows that
+Generated 2026-12-06 19:27 UTC by `pipeline/build.py` from `data/f1.duckdb`. Checks are in `sql/checks/`; each returns the rows that
 break its rule, so 0 rows is a pass. **FAIL** stops the build; **WARN** only reports.
 Known exceptions are in `docs/reference/check_exceptions.csv`, each with its reason.
 
-**52 checks: 52 pass, 0 fail, 0 warn.** 2 row(s) excepted, 0 stale exception(s).
+Scope: **full scope** (`--full-scope` adds the completeness checks; see `pipeline/build.py`).
+
+**54 checks: 54 pass, 0 fail, 0 warn.** 2 row(s) excepted, 0 stale exception(s).
 
 Rows returned counts every row the check's SQL returned; excepted rows are
 listed below with their reasons, and only the rest decide the status.
@@ -37,27 +39,29 @@ listed below with their reasons, and only the rest decide the status.
 | `fct_pit_stops_unique_key` | FAIL | fct_pit_stops: (session_key, driver_number, lap_number) is unique and never null. | 0 | 0 | pass |
 | `fct_positions_orphans` | FAIL | fct_positions: every row links to dim_session, dim_meeting, dim_driver and dim_team. | 0 | 0 | pass |
 | `fct_positions_unique_key` | FAIL | fct_positions: (session_key, date, driver_number) is unique and never null. | 0 | 0 | pass |
-| `fct_results_one_row_per_entry` | FAIL | fct_results: every entered driver has exactly one row in the weekend's Race and Qualifying, and every row belongs to an entry. | 0 | 0 | pass |
+| `fct_results_one_row_per_entry` | FAIL | fct_results: every entered driver has exactly one row in the weekend's Race and Qualifying (sessions present), and every row belongs to an entry. | 0 | 0 | pass |
 | `fct_results_orphans` | FAIL | fct_results: every row links to dim_session, dim_meeting, dim_driver and dim_team. | 0 | 0 | pass |
 | `fct_results_points_system` | FAIL | fct_results: race points follow 25-18-15-12-10-8-6-4-2-1 for P1-P10 and 0 otherwise (no fastest-lap point). | 0 | 0 | pass |
+| `fct_results_races_in_reference` | WARN | fct_results: races present but not yet in docs/reference/official_race_results.csv (add them to the reference file). | 0 | 0 | pass |
 | `fct_results_status_set` | FAIL | fct_results: every row has a result_status. | 0 | 0 | pass |
 | `fct_results_unique_key` | FAIL | fct_results: (session_key, driver_key) is unique and never null. | 0 | 0 | pass |
-| `fct_results_winners_official` | FAIL | fct_results: every race winner, team and lap count matches docs/reference/official_race_results.csv, and every Race with a result has a winner. | 0 | 0 | pass |
+| `fct_results_winners_official` | FAIL | fct_results: every race present matches the official winner, team and lap count in docs/reference/official_race_results.csv; with --full-scope, every official race must be present too. | 0 | 0 | pass |
 | `fct_starting_grid_orphans` | FAIL | fct_starting_grid: rows link to their dimensions; race key is a Race and qualifying key a Qualifying of the same meeting. | 0 | 0 | pass |
 | `fct_starting_grid_unique_key` | FAIL | fct_starting_grid: (race_session_key, driver_number) is unique and never null. | 0 | 0 | pass |
 | `fct_stints_orphans` | FAIL | fct_stints: every row links to dim_session, dim_meeting, dim_driver and dim_team. | 0 | 0 | pass |
 | `fct_stints_unique_key` | FAIL | fct_stints: (session_key, driver_number, stint_number) is unique and never null. | 0 | 0 | pass |
 | `fct_weather_orphans` | FAIL | fct_weather: every reading links to dim_session and dim_meeting. | 0 | 0 | pass |
 | `fct_weather_unique_key` | FAIL | fct_weather: (session_key, date) is unique and never null. | 0 | 0 | pass |
+| `fct_weather_value_ranges` | FAIL | fct_weather: every reading is within its plausible range or null (air 0-50 °C, track 5-75 °C, humidity 0-100 %, pressure 700-1100 hPa, wind 0-30 m/s and 0-360°). | 0 | 0 | pass |
 | `lap_deletions_unique_key` | FAIL | lap_deletions: (session_key, date, message) is unique and never null. | 0 | 0 | pass |
-| `mart_era_comparison_sample` | FAIL | mart_era_*: every circuit-season has a pole time, a race-pace median from >= 100 clean top-10 laps, >= 15 starters, and an official lap count; overtake counts add up. | 0 | 0 | pass |
+| `mart_era_comparison_sample` | FAIL | mart_era_*: overtake counts add up; with --full-scope, every circuit-season has a pole time, a race-pace median from >= 100 clean top-10 laps, >= 15 starters, and an official lap count. | 0 | 0 | pass |
 | `mart_teammate_gaps_sample` | FAIL | mart_teammate_gaps: each pair's sessions_compared and meets_min_sample (>= 5) match the session rows, both directions exist, and no excluded (null-position) driver is compared. | 0 | 0 | pass |
-| `mart_tyre_degradation_sample` | FAIL | mart_tyre_degradation: slopes only where the sample is >= 100 laps from >= 10 stints, and always there; the fuel effect rests on >= 5,000 laps and >= 5 identifiable races per season. | 0 | 0 | pass |
+| `mart_tyre_degradation_sample` | FAIL | mart_tyre_degradation: slopes only where the sample is >= 100 laps from >= 10 stints, and always there; with --full-scope, the fuel effect rests on >= 5,000 laps and >= 5 identifiable races per season. | 0 | 0 | pass |
 | `mart_unique_keys` | FAIL | marts: every mart table's key is unique and never null. | 0 | 0 | pass |
 | `neutral_periods_unique_key` | FAIL | neutral_periods: (session_key, period_type, start_time) is unique and never null. | 0 | 0 | pass |
 | `pit_clean_unique_key` | FAIL | pit_clean: (session_key, driver_number, lap_number) is unique and never null. | 0 | 0 | pass |
 | `position_clean_unique_key` | FAIL | position_clean: (session_key, date, driver_number) is unique and never null. | 0 | 0 | pass |
-| `sessions_without_laps` | FAIL | every ingested session (one with a driver list) has laps in fct_laps. | 1 | 1 | pass |
+| `sessions_without_laps` | FAIL | every session present (one with a driver list) has laps; with --full-scope, so does every finished Race and Qualifying session up to the latest one with data. | 1 | 1 | pass |
 | `stg_unique_keys` | FAIL | staging: every stg_* table with a natural key has no duplicate or null key (key parts joined with \|\| so a null part makes the key null). | 0 | 0 | pass |
 | `stints_clean_no_overlaps` | FAIL | stints_clean: no two stints of a driver share a lap, and none runs backwards, unless the driver is marked stint_reliable = false. | 0 | 0 | pass |
 | `stints_clean_unique_key` | FAIL | stints_clean: (session_key, driver_number, stint_number) is unique and never null. | 0 | 0 | pass |

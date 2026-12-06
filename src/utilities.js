@@ -20,24 +20,30 @@ export const groupBy = (array, key) =>
   }, {});
 
 // Function to get the object with the highest value for a given key
+// Items whose value is null are ignored (e.g. a weather reading the pipeline
+// nulled as out of range); returns null if no item has a value.
 export const getMaxBy = (data, key) => {
-  if (!data.length) return null;
-  return data.reduce((currentMax, item) =>
-    item[key] > (currentMax[key] ?? -Infinity) ? item : currentMax);
+  const withValue = data.filter((item) => item[key] != null);
+  if (!withValue.length) return null;
+  return withValue.reduce((currentMax, item) =>
+    item[key] > currentMax[key] ? item : currentMax);
 };
 
 // Function to get the object with the lowest value for a given key
+// Items whose value is null are ignored; returns null if no item has a value.
 export const getMinBy = (data, key) => {
-  if (!data.length) return null;
-  return data.reduce((currentMin, item) =>
-    item[key] < (currentMin[key] ?? Infinity) ? item : currentMin);
+  const withValue = data.filter((item) => item[key] != null);
+  if (!withValue.length) return null;
+  return withValue.reduce((currentMin, item) =>
+    item[key] < currentMin[key] ? item : currentMin);
 };
 
 // Function to get the average value of a given key
 export const getAverageBy = (data, key) => {
-  if (!data.length) return null;
-  const total = data.reduce((sum, item) => sum + (item[key] ?? 0), 0);
-  return (total / data.length).toFixed(0);
+  const values = data.map((item) => item[key]).filter((v) => v != null);   // nulls ignored
+  if (!values.length) return null;
+  const total = values.reduce((sum, v) => sum + v, 0);
+  return (total / values.length).toFixed(0);
 };
 
 /* ---------- Unit conversions ---------- */

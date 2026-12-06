@@ -25,6 +25,17 @@ Build the modelled tables in data/f1.duckdb by running SQL files.
    Prints a summary table, writes docs/quality_report.md, and exits with
    status 1 if any FAIL check returns rows (or errors, or lacks a header).
 
+   Scope. By default the checks judge only the sessions present in the
+   database (those with a drivers file), so a partial database works: e.g.
+   the scheduled job's fresh machine, which holds only the new weekend.
+   --full-scope adds the completeness checks: every race in the official
+   reference must be present, every finished Race / Qualifying session up to
+   the latest one with data must have laps, and the mart sample sizes must
+   be met. The full local build uses --full-scope. The SQL reads the setting
+   with getvariable('full_scope') (unset counts as full scope, so a check run
+   by hand is strict). An exception whose session isn't present is only
+   reported as stale under --full-scope.
+
 The DuckDB session time zone is set to UTC, so anything in the SQL that turns
 a TIMESTAMPTZ into a date, an hour or text uses UTC, not this machine's zone.
 
@@ -34,6 +45,7 @@ Run from anywhere:
     python pipeline/build.py             # load.py, then all SQL
     python pipeline/build.py --no-load   # only rerun the SQL
     python pipeline/build.py --checks-only   # only rerun the checks and the report
+    python pipeline/build.py --full-scope    # the full local build: completeness checks too
 """
 
 import argparse
@@ -121,7 +133,12 @@ def matches(exception, row):
     return "session_key" in row and same("session_key") and same("driver_number")
 
 
-def run_check(con, path, exceptions):
+def present_sessions(con):
+    """session_keys with per-session data in this database (a drivers file)."""
+    return {str(k) for (k,) in con.execute("SELECT DISTINCT session_key FROM stg_drivers").fetchall()}
+
+
+def run_check(con, path, exceptions, present, full_scope):
     """Run one check file. Returns a result dict for the summary and report."""
     sql = path.read_text(encoding="utf-8")
     severity, description = check_header(sql)
@@ -146,7 +163,10 @@ def run_check(con, path, exceptions):
         else:
             open_rows.append(row)
     used = [id(e) for _, e in result["excepted"]]
-    result["stale"] = [e for e in mine if id(e) not in used]
+    # Stale: the exception matched nothing. Outside full scope, an exception for a
+    # session that isn't in this database can't match, so it isn't stale there.
+    result["stale"] = [e for e in mine if id(e) not in used
+                       and (full_scope or (e.get("session_key") or "").strip() in present)]
     result["rows"] = len(open_rows)          # rows not covered by an exception
     result["returned"] = len(rows)           # everything the SQL returned
     result["examples"] = open_rows[:MAX_EXAMPLES]
@@ -162,19 +182,23 @@ def status_of(result):
     return "pass"
 
 
-def run_checks(con):
+def run_checks(con, full_scope):
     """Run every check in sql/checks/, print a summary and write the report.
 
+    full_scope: also run the completeness checks (see the module docstring).
     Returns the number of FAIL results (a FAIL check with rows, an error or a
     bad header).
     """
     checks = sorted(CHECK_DIR.glob("*.sql")) if CHECK_DIR.is_dir() else []
     exceptions = load_exceptions()
     known = {p.stem for p in checks}
-    results = [run_check(con, path, exceptions) for path in checks]
+    con.execute(f"SET VARIABLE full_scope = {'true' if full_scope else 'false'}")
+    present = present_sessions(con)
+    results = [run_check(con, path, exceptions, present, full_scope) for path in checks]
     unknown = [e for e in exceptions if e["check"] not in known]   # typo'd check name
 
-    print(f"\n=== Checks: {len(checks)} file(s) (pass = 0 rows) ===")
+    scope = "full scope" if full_scope else f"sessions present only ({len(present)})"
+    print(f"\n=== Checks: {len(checks)} file(s) (pass = 0 rows), {scope} ===")
     width = max([len(r["check"]) for r in results] + [5])
     print(f"{'check':{width}}  severity  rows  excepted  status")
     for r in results:
@@ -197,7 +221,7 @@ def run_checks(con):
     warned = sum(status_of(r) == "WARN" for r in results) + sum(len(r["stale"]) for r in results) + len(unknown)
     print(f"\n{len(results) - failed - sum(status_of(r) == 'WARN' for r in results)} passed, "
           f"{failed} failed, {warned} warning(s)")
-    write_report(results, unknown)
+    write_report(results, unknown, scope)
     print(f"Report: {REPORT_PATH.relative_to(ingest.REPO_ROOT)}")
     return failed
 
@@ -207,7 +231,7 @@ def md(value):
     return str(value).replace("|", "\\|").replace("\n", " ")
 
 
-def write_report(results, unknown):
+def write_report(results, unknown, scope):
     """Write docs/quality_report.md: one row per check, then details."""
     counts = {s: sum(status_of(r) == s for r in results) for s in ("pass", "FAIL", "WARN")}
     stale = [(r["check"], e) for r in results for e in r["stale"]]
@@ -218,6 +242,8 @@ def write_report(results, unknown):
         f"from `data/f1.duckdb`. Checks are in `sql/checks/`; each returns the rows that",
         "break its rule, so 0 rows is a pass. **FAIL** stops the build; **WARN** only reports.",
         "Known exceptions are in `docs/reference/check_exceptions.csv`, each with its reason.",
+        "",
+        f"Scope: **{scope}** (`--full-scope` adds the completeness checks; see `pipeline/build.py`).",
         "",
         f"**{len(results)} checks: {counts['pass']} pass, {counts['FAIL']} fail, "
         f"{counts['WARN']} warn.** {sum(len(r['excepted']) for r in results)} row(s) excepted, "
@@ -264,6 +290,9 @@ def parse_args():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[1])
     parser.add_argument("--no-load", action="store_true",
                         help="skip load.py and only rerun the SQL files")
+    parser.add_argument("--full-scope", action="store_true",
+                        help="also check completeness (official race list, sessions without "
+                             "laps, mart sample sizes); the full local build uses this")
     parser.add_argument("--checks-only", action="store_true",
                         help="only run the checks (and write the report) on the current database")
     return parser.parse_args()
@@ -291,7 +320,7 @@ def main():
         con = duckdb.connect(str(DB_PATH))
         con.execute("SET TimeZone = 'UTC'")
         try:
-            failed = run_checks(con)
+            failed = run_checks(con, args.full_scope)
         finally:
             con.close()
         sys.exit(1 if failed else 0)
@@ -312,7 +341,7 @@ def main():
             result = f"{table}: {rows:,} rows" if table else "no table created"
             print(f"{str(name):40} {seconds:6.2f} s   {result}")
         print(f"\nDone: {len(files)} file(s) in {time.perf_counter() - total_started:.2f} s")
-        failed = run_checks(con)
+        failed = run_checks(con, args.full_scope)
     finally:
         con.close()
     if failed:

@@ -54,11 +54,15 @@
 
 CREATE OR REPLACE TABLE fct_results AS
 WITH entered AS (
-    -- Every entered driver in the weekend's Race and Qualifying
+    -- Every entered driver in the weekend's Race and Qualifying, for the sessions
+    -- present in the database (with a driver list). On the full data that is every
+    -- one (942 entries x 2); on a partial database (e.g. a race without its
+    -- qualifying) it avoids rows for a session that isn't there.
     SELECT e.*, s.session_key, s.session_name, s.session_type
     FROM dim_entry AS e
     JOIN dim_session AS s
       ON s.meeting_key = e.meeting_key AND s.session_name IN ('Race', 'Qualifying')
+    WHERE EXISTS (SELECT 1 FROM stg_drivers AS d WHERE d.session_key = s.session_key)
 )
 SELECT
     en.session_key,

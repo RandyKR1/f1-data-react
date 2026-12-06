@@ -13,7 +13,8 @@ the data itself: `docs/data_quirks.md`.
 `python pipeline/build.py` runs `load.py` (raw Parquet → `raw_*` tables), then
 every file in `sql/staging/` and then `sql/models/`, each in filename order.
 `--no-load` reruns only the SQL; `--checks-only` reruns only the quality
-checks and the report. The DuckDB session runs in UTC. After the SQL it runs
+checks and the report; `--full-scope` adds the completeness checks (the full
+local build uses it; see "Partial data" below). The DuckDB session runs in UTC. After the SQL it runs
 the checks in `sql/checks/` and writes `docs/quality_report.md` (see "Step 4:
 quality checks" below); a FAIL check stops the build with exit status 1.
 
@@ -214,7 +215,7 @@ dimensions. Checks in `sql/checks/fct_*`: unique, non-null keys and no orphans.
 | `fct_stints` | driver × stint × session; `(session_key, driver_number, stint_number)` | `stints_clean` (6,976) | `laps_in_stint`, `tyre_age_at_end` (null for the 1 backwards stint), `stint_reliable`, `lap_end_inferred`, `lap_end_raw`. |
 | `fct_pit_stops` | pit-lane pass; `(session_key, driver_number, lap_number)` | `pit_clean` (4,375) | `is_red_flag_stop`: the window `date ± lane_duration` overlaps a red-flag period. Kept, not removed. `pit.date` isn't consistent for red-flag stops: normally ~20 s after the in-lap ends, but the pit exit at Monza and Zandvoort 2026 and the entry at Monte Carlo 2026, so `date` alone misses all of Monza. 368 flagged: races 92 (Monza 21, Zandvoort 21, Monte Carlo 25, Mexico City 25, incl. cars in the pit lane at the red flag or sent out at the restart, lane 55-65 s), qualifying 276 (garage visits overlapping a red flag). Barcelona 2026's 778 s repair stop isn't flagged. `is_pit_lane_start`: the 9 race rows with no lane time. |
 | `fct_positions` | driver × position update; `(session_key, date, driver_number)` | `position_clean` (78,334) | — |
-| `fct_weather` | reading; `(session_key, date)` | `stg_weather` (11,133) | Session-level: no driver or team keys. |
+| `fct_weather` | reading; `(session_key, date)` | `stg_weather` (11,133) | Session-level: no driver or team keys. Values outside plausible ranges are set to NULL (see "Weather value ranges" below). |
 | `fct_starting_grid` | driver × race grid; `(race_session_key, driver_number)` | `stg_starting_grid` (942) | Grid is filed under the Qualifying session; `race_session_key` is the 'Race' in the same meeting (all 45 grids → 45 distinct races). Sprint grids would pair 'Sprint Qualifying' → 'Sprint' the same way. |
 
 **Reconciliation:** each fact has exactly its source's rows, and its source
@@ -444,7 +445,69 @@ on-track overtakes.
 exactly where the sample is met; fuel effect on >= 5,000 laps and >= 5 races),
 `mart_teammate_gaps_sample` (counts, mirror rows, no null-position driver),
 `mart_era_comparison_sample` (pole, lap count, >= 100 clean top-10 laps,
->= 15 starters, overtake counts add up). 52 checks pass.
+>= 15 starters, overtake counts add up). 52 checks pass (54 since the weather and reference checks were added).
+
+## Weather value ranges (`sql/models/44_fct_weather.sql`, 6 December 2026)
+
+Every reading is kept (11,133 → 11,133, key unique); a value outside its
+plausible range is set to NULL, `out_of_range_fields` lists which, and
+`track_temperature_raw` keeps the value as sent.
+
+| Field | Range | Seen in the data |
+|---|---|---|
+| `air_temperature` | 0-50 °C | 11.6-35.1 |
+| `track_temperature` | 5-75 °C | 12.0-59.0, plus 14 readings of exactly 0.0 |
+| `humidity` | 0-100 % | 12.0-94.3 |
+| `pressure` | 700-1100 hPa | 780.3 (Mexico City, altitude) - 1028.9 |
+| `wind_speed` | 0-30 m/s | 0.0-6.9 |
+| `wind_direction` | 0-360° | 0-360 |
+
+**Nulled: 14 track temperatures, all exactly 0.0 °C, all 2026** (Qualifying
+4, Race 10; 2025: 0). Each is a single reading between neighbours of 14-59 °C
+with air at 12-33 °C; otherwise track temperature is never below 12.0 °C and
+always at least 0.2 °C above air. Sessions: Baku, Kuala Lumpur and Mexico City
+races (2 each), Marina Bay Q and race, Las Vegas Q and race, São Paulo Q and
+race, Austin race, Kuala Lumpur Q (1 each). Reference sessions: 11384 Marina
+Bay Q 1 (its 0 °C track low is gone: now 38.2 °C); 11369, 9939, 11361, 9693: 0.
+Other jumps between neighbouring readings (São Paulo 2026, 20-40 °C as cloud
+comes and goes) are plausible and kept. Check: `fct_weather_value_ranges`.
+
+Re-export: exactly these 11 session files changed, each only in the nulled
+`track_temperature` values (0.0 → null); `index.json` unchanged. The app's
+`getMinBy` / `getMaxBy` / `getAverageBy` (`src/utilities.js`) now skip nulls,
+which they previously treated as 0.
+
+## Partial data (the scheduled job's fresh machine, 6 December 2026)
+
+A fresh checkout holds only the newly ingested sessions. Three changes make the
+build correct on such a database; on the full data none changes a row
+(dim_entry 942, fct_results 1,884, fct_laps 65,106; export byte-identical):
+
+- `load.py` creates an empty `raw_<endpoint>` (columns from ingest.py's
+  schema) when an endpoint has no files; e.g. a race alone has no
+  `starting_grid` (it's filed under the qualifying session).
+- `dim_entry` falls back to the Race's driver list when the weekend's
+  Qualifying list isn't in the database. Evidence: all 941 race-list drivers
+  are in their Qualifying list with the same name and team; only Stroll
+  (Barcelona 2025, withdrew) is in a Qualifying list but not the race's.
+- `fct_results` only creates rows for the Race / Qualifying sessions present
+  (with a driver list), not for every session in the schedule.
+
+**Check scope.** `build.py` judges only the sessions present by default;
+`--full-scope` (the full local build) adds the completeness checks: every race
+in the official reference present, no finished Race / Qualifying session
+without laps up to the latest session with data, and the mart sample sizes.
+Races present but not in the reference are a WARN
+(`fct_results_races_in_reference`), since a new race is ingested before the
+reference is updated. An exception for a session that isn't present is only
+stale under `--full-scope`.
+
+**Test** (fresh clone of `data-pipeline`, no `data/`, schedule plus only the
+Madrid 2026 race's raw files): build passes, 54 of 54 checks; dim_entry 22 from
+the race list, fct_results 22; `export.py` leaves all 91 files in
+`public/data` byte-identical. With `--full-scope` the same database fails as it
+should: 44 reference races and 27 finished sessions missing, mart samples too
+small, both exceptions stale.
 
 ## Known limitations
 

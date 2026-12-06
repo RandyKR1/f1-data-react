@@ -14,7 +14,7 @@ Live app: [formula-data.vercel.app](https://formula-data.vercel.app/)
 | **8–12× faster results pages** | Race and qualifying pages fully render in 0.3–0.4 s from exported files, against 3.7–3.9 s from the live API ([measurements](docs/performance.md)) |
 | **45 of 45 race winners match formula1.com** | Winner, team and lap count for every 2025–2026 race, checked on every build against a [reference file](docs/reference/official_race_results.csv) |
 | **99.8% of qualifying fastest laps match the official times** | 909 of 911 driver-sessions; the 2 exceptions are laps the stewards removed after the session without a deletion message |
-| **52 automated quality checks** | Keys, orphans, value ranges, impossible lap times, plausibility, sample sizes; a failing check stops the build ([report](docs/quality_report.md)) |
+| **54 automated quality checks** | Keys, orphans, value ranges, impossible lap times, plausibility, sample sizes; a failing check stops the build ([report](docs/quality_report.md)) |
 | **65,106 laps cleaned, none deleted** | Every exclusion is a flag (pit lap, Safety Car, deleted time, outlier…); 46,684 laps remain clean |
 
 ## Architecture
@@ -26,7 +26,7 @@ flowchart LR
     C --> D["load.py"]
     D --> E[("DuckDB staging<br/>stg_*")]
     E --> F["Cleaning and models<br/>dim_*, fct_*"]
-    F --> G{"52 quality checks"}
+    F --> G{"54 quality checks"}
     G --> H["export.py"]
     H --> I[("Static JSON<br/>public/data")]
     I --> J["React app<br/>(Vercel)"]
@@ -41,7 +41,7 @@ flowchart LR
 - **export** (`pipeline/export.py`): writes one JSON file per session plus a schedule index, keeping OpenF1's field names so the app reads files and API the same way.
 - **app** (`src/`): React 18 + Vite, loads local files first and falls back to the API for sessions not exported yet.
 
-`python pipeline/build.py` runs load → staging → models → checks in one go and writes the quality report.
+`python pipeline/build.py` runs load → staging → models → checks in one go and writes the quality report. By default the checks judge only the sessions in the database, so a partial checkout (the scheduled job's fresh machine) works; `--full-scope` adds the completeness checks (every official race present, no missing sessions) and is used for the full local build.
 
 ## Data model
 
@@ -118,7 +118,7 @@ source .venv/bin/activate
 pip install -r pipeline/requirements.txt
 python pipeline/ingest.py --year 2025,2026 --session-name Race,Qualifying
 python pipeline/validate_raw.py --year 2025,2026 --session-name Race,Qualifying
-python pipeline/build.py     # load, staging, models, checks; exits 1 if a FAIL check fails
+python pipeline/build.py --full-scope   # load, staging, models, all checks; exits 1 if a FAIL check fails
 python pipeline/export.py    # writes public/data (only new or changed sessions)
 ```
 
@@ -127,12 +127,12 @@ python pipeline/export.py    # writes public/data (only new or changed sessions)
 ```bash
 source .venv/bin/activate
 python pipeline/ingest.py --year 2026 --session-name Race,Qualifying   # only new sessions
-python pipeline/build.py
+python pipeline/build.py --full-scope
 python pipeline/export.py
 git add public/data && git commit -m "Add <Grand Prix> data"
 ```
 
-On a fresh checkout without `data/` (e.g. a scheduled job), add `--skip-exported` to the ingest command so already-exported sessions aren't downloaded again.
+On a fresh checkout without `data/` (e.g. a scheduled job), add `--skip-exported` to the ingest command so already-exported sessions aren't downloaded again, and run `build.py` without `--full-scope`: the checks then judge only the sessions downloaded. A new race that isn't in `docs/reference/official_race_results.csv` yet shows as a warning.
 
 The app reads local files by default; set `VITE_DATA_SOURCE=api` in `.env.local` to use the live API instead (see `.env.example`). OpenF1 is unavailable during live F1 sessions.
 

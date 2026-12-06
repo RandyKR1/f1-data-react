@@ -1,5 +1,8 @@
 -- severity: FAIL
--- description: fct_results: every race winner, team and lap count matches docs/reference/official_race_results.csv, and every Race with a result has a winner.
+-- description: fct_results: every race present matches the official winner, team and lap count in docs/reference/official_race_results.csv; with --full-scope, every official race must be present too.
+-- Matched on the race's local date. Races present but not in the reference (a new race the
+-- file doesn't list yet, e.g. Lusail or Abu Dhabi) are reported by
+-- fct_results_races_in_reference (WARN), not here.
 WITH official AS (
     SELECT CAST(date AS DATE) AS local_date, winner, team, laps
     FROM read_csv('docs/reference/official_race_results.csv', header = true)
@@ -12,9 +15,12 @@ ours AS (
     JOIN dim_team AS t ON t.team_key = f.team_key
     WHERE f.session_name = 'Race' AND f.position = 1
 )
-SELECT 'official not matched' AS problem, o.local_date, o.winner, o.team, o.laps FROM official AS o
-WHERE NOT EXISTS (SELECT 1 FROM ours AS u WHERE u.local_date = o.local_date AND strip_accents(u.winner) = strip_accents(o.winner)
-                  AND u.team = o.team AND u.laps = o.laps)
+SELECT 'winner, team or laps differ' AS problem, o.local_date, o.winner, o.team, o.laps
+FROM official AS o
+JOIN ours AS u ON u.local_date = o.local_date          -- races present in both
+WHERE NOT (strip_accents(u.winner) = strip_accents(o.winner) AND u.team = o.team AND u.laps = o.laps)
 UNION ALL
-SELECT 'our winner not official', u.local_date, u.winner, u.team, u.laps FROM ours AS u
-WHERE NOT EXISTS (SELECT 1 FROM official AS o WHERE o.local_date = u.local_date);
+SELECT 'official race not present', o.local_date, o.winner, o.team, o.laps   -- completeness
+FROM official AS o
+WHERE coalesce(getvariable('full_scope'), true)
+  AND NOT EXISTS (SELECT 1 FROM ours AS u WHERE u.local_date = o.local_date);
