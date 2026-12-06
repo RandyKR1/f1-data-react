@@ -745,3 +745,26 @@ driver problems above and in the 2025 findings, and the "RT" INFO.
   VSC (Montréal laps 29-30).
 - 2026 uses only the short VSC wording ("VSC DEPLOYED" / "VSC ENDING"), as
   noted in the 2025 findings.
+
+## Found while building the analysis marts (6 December 2026)
+
+- **Safety Car through the pit lane creates pit rows and one-lap stints.** When
+  race control sends the field through the pit lane ("SAFETY CAR THROUGH THE PIT
+  LANE", "ALL CARS TO FOLLOW THE SAFETY CAR THROUGH THE PIT LANE"), every pass is
+  a `pit` row (Melbourne 2025 laps 2-4, Montréal 2025 laps 66-69, Monte Carlo
+  2026, Baku 2026: 159 rows) and `stints` starts a new stint on the same
+  compound each lap (Verstappen, Montréal 2025: 67-67, 68-68, 69-70 HARD). Their
+  `stop_duration` is null or identical for the whole field (2.4-2.5 s for 17
+  cars at Melbourne lap 4; 5.7 s for 16 cars at Baku 2026 lap 36).
+- **Laps can lose their time after the session without a deletion message.**
+  Bearman, Imola 2025 Q1: 76.077 s, only "LAP TIME OF CAR 87 (BEA) - UNDER
+  REVIEW"; the official Q1 time is 76.918. Hülkenberg, Sakhir 2025: no official
+  Q2 time although he has flying laps in Q2 (a time was deleted for track
+  limits). The official Q times in `session_result` are the reference.
+- **A shortened race changes the lap count:** 'ABORTED START' (Melbourne 2025
+  57 laps, Spielberg 2025 70) and 'EXTRA FORMATION LAP' (Montréal 2026, twice:
+  68). Zandvoort and Monza 2026 also had an extra formation lap but ran their
+  usual 72 and 53 laps, so the message doesn't always cost a lap.
+- **Overtakes before the first lap:** 71 race overtakes are timed before
+  either driver's first lap starts (up to 38 minutes before), so they aren't
+  racing passes.

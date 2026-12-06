@@ -171,6 +171,17 @@ erDiagram
 | `pit_clean` | cleaned | pit-lane pass | `(session_key, driver_number, lap_number)` | stg_pit | Pit rows for cars not in the session removed |
 | `position_clean` | cleaned | position update | `(session_key, date, driver_number)` | stg_position | Impossible positions removed |
 
+Analysis marts (`sql/marts/`, built after the models):
+
+| Model | Layer | Grain | Key | Built from | Purpose |
+|---|---|---|---|---|---|
+| `mart_fuel_effect` | mart | season | `year` | fct_laps | Fuel (race-progress) effect in s/lap, used to correct degradation |
+| `mart_tyre_degradation` | mart | season × circuit × compound | `(year, circuit_key, compound)` | fct_laps, dim_session, mart_fuel_effect | Tyre degradation slopes, raw and fuel-corrected |
+| `mart_teammate_gaps_by_session` | mart | driver × Qualifying session | `(session_key, driver_key)` | dim_entry, fct_laps, fct_results | Gap to the teammate in the highest part both reached |
+| `mart_teammate_gaps` | mart | pair × season | `(year, team_key, driver_key, teammate_key)` | mart_teammate_gaps_by_session | Median qualifying gap per pair |
+| `mart_era_circuit_season` | mart | circuit × season | `(circuit_key, year)` | fct_results, fct_laps, fct_pit_stops, stg_overtakes, neutral_periods | Pole, race pace, pit stops, overtakes per circuit and season |
+| `mart_era_comparison` | mart | circuit × pair of seasons | `(circuit_key, year_a, year_b)` | mart_era_circuit_season | Change between any two seasons; layout-change flag |
+
 Staging (`stg_*`, `sql/staging/`) has one table per raw endpoint, with types
 cleaned and duplicates removed; see `docs/cleaning_rules.md`.
 

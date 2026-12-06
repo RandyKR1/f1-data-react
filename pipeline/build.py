@@ -4,10 +4,11 @@ Build the modelled tables in data/f1.duckdb by running SQL files.
 1. Runs load.py first (unless --no-load), because load.py rebuilds
    data/f1.duckdb from the raw files from scratch, which removes any tables
    built here. So staging is always rebuilt on top of a fresh load.
-2. Runs every .sql file in sql/staging/, then every .sql file in
-   sql/models/, each folder in filename order (01_..., 02_...), against
-   data/f1.duckdb. Staging cleans the raw tables one to one; models build on
-   staging. For each file it prints the file name, how long it took, and the
+2. Runs every .sql file in sql/staging/, then sql/models/, then sql/marts/,
+   each folder in filename order (01_..., 02_...), against data/f1.duckdb.
+   Staging cleans the raw tables one to one; models build on staging; marts
+   are analysis tables built on the models (before the checks, so the checks
+   cover them too). For each file it prints the file name, how long it took, and the
    row count of the table it created (the last
    "CREATE OR REPLACE TABLE <name>" in the file). It stops at the first error.
 
@@ -52,7 +53,8 @@ import load    # same folder: the raw-to-DuckDB load step
 
 DB_PATH = ingest.REPO_ROOT / "data" / "f1.duckdb"
 SQL_DIRS = [ingest.REPO_ROOT / "sql" / "staging",   # run in this order:
-            ingest.REPO_ROOT / "sql" / "models"]    # staging first, then models
+            ingest.REPO_ROOT / "sql" / "models",    # staging, then models,
+            ingest.REPO_ROOT / "sql" / "marts"]     # then the analysis marts
 
 CHECK_DIR = ingest.REPO_ROOT / "sql" / "checks"
 EXCEPTIONS_PATH = ingest.REPO_ROOT / "docs" / "reference" / "check_exceptions.csv"

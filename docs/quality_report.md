@@ -1,10 +1,10 @@
 # Quality report
 
-Generated 2026-11-29 19:04 UTC by `pipeline/build.py` from `data/f1.duckdb`. Checks are in `sql/checks/`; each returns the rows that
+Generated 2026-12-06 18:52 UTC by `pipeline/build.py` from `data/f1.duckdb`. Checks are in `sql/checks/`; each returns the rows that
 break its rule, so 0 rows is a pass. **FAIL** stops the build; **WARN** only reports.
 Known exceptions are in `docs/reference/check_exceptions.csv`, each with its reason.
 
-**48 checks: 48 pass, 0 fail, 0 warn.** 2 row(s) excepted, 0 stale exception(s).
+**52 checks: 52 pass, 0 fail, 0 warn.** 2 row(s) excepted, 0 stale exception(s).
 
 Rows returned counts every row the check's SQL returned; excepted rows are
 listed below with their reasons, and only the rest decide the status.
@@ -50,6 +50,10 @@ listed below with their reasons, and only the rest decide the status.
 | `fct_weather_orphans` | FAIL | fct_weather: every reading links to dim_session and dim_meeting. | 0 | 0 | pass |
 | `fct_weather_unique_key` | FAIL | fct_weather: (session_key, date) is unique and never null. | 0 | 0 | pass |
 | `lap_deletions_unique_key` | FAIL | lap_deletions: (session_key, date, message) is unique and never null. | 0 | 0 | pass |
+| `mart_era_comparison_sample` | FAIL | mart_era_*: every circuit-season has a pole time, a race-pace median from >= 100 clean top-10 laps, >= 15 starters, and an official lap count; overtake counts add up. | 0 | 0 | pass |
+| `mart_teammate_gaps_sample` | FAIL | mart_teammate_gaps: each pair's sessions_compared and meets_min_sample (>= 5) match the session rows, both directions exist, and no excluded (null-position) driver is compared. | 0 | 0 | pass |
+| `mart_tyre_degradation_sample` | FAIL | mart_tyre_degradation: slopes only where the sample is >= 100 laps from >= 10 stints, and always there; the fuel effect rests on >= 5,000 laps and >= 5 identifiable races per season. | 0 | 0 | pass |
+| `mart_unique_keys` | FAIL | marts: every mart table's key is unique and never null. | 0 | 0 | pass |
 | `neutral_periods_unique_key` | FAIL | neutral_periods: (session_key, period_type, start_time) is unique and never null. | 0 | 0 | pass |
 | `pit_clean_unique_key` | FAIL | pit_clean: (session_key, driver_number, lap_number) is unique and never null. | 0 | 0 | pass |
 | `position_clean_unique_key` | FAIL | position_clean: (session_key, date, driver_number) is unique and never null. | 0 | 0 | pass |

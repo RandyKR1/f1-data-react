@@ -334,6 +334,112 @@ summary counts are unchanged; the one driver-count WARN now reads "19
 drivers, 20 in the weekend's qualifying entry list; in the entry list but not
 this session: STR #18" (Barcelona 2025).
 
+## Step 5: analysis marts (`sql/marts/`)
+
+`build.py` runs `sql/marts/` after the models and before the checks. Each file
+starts with the question, grain, method (with evidence) and caveats. Marts
+don't change or remove model rows; they read the models.
+
+### `mart_tyre_degradation` (+ `mart_fuel_effect`)
+
+Race laps with `is_clean_lap`, `stint_reliable` and a known compound; one row
+per (year, circuit_key, compound), 121 rows.
+
+- `slope_s_per_lap` / `r2`: `regr_slope(lap_duration, tyre_age_on_lap)` pooled.
+- **Fuel correction.** Inside a stint tyre age and fuel burn both rise by one
+  per lap, so the raw slope is wear minus fuel gain (raw medians are about 0).
+  They separate only where tyre age resets at a stop while the race lap keeps
+  counting, so per season the time is regressed on tyre age and lap number
+  together, within (session, driver, compound) groups (two-variable least
+  squares, closed form). Fuel (race-progress) effect: **-0.060 s/lap (2025),
+  -0.044 s/lap (2026)**; per race, where identifiable, -0.03 to -0.08 (one-stop
+  races can't be estimated, hence one pooled value per season). Corrected lap =
+  `lap_duration - fuel * (lap_number - 1)`; `slope_fuel_corrected` is the slope
+  of that. `within_stint_slope_fuel_corrected` (per-stint de-meaned) is the
+  robustness check.
+- **Minimum sample: 100 laps from 10 stints** (slopes null below; 96 of 121
+  groups qualify). The slope's standard error falls from 0.198 s/lap (< 20
+  laps) to 0.019 (100-199) and 0.006 (200+), against degradation of 0.03-0.08.
+
+### `mart_teammate_gaps` (+ `mart_teammate_gaps_by_session`)
+
+Teammates from `dim_entry`; best flying lap (`is_clean_lap`) per Q part,
+checked against the official Q1/Q2/Q3 times (agree in 2,009 of 2,010); where
+they disagree or there's no lap the official time is used (Baku 2025: all
+official, no laps data; Bearman Imola 2025: lap not counted after review;
+Bortoleto São Paulo 2026: wet lap not flagged flying), and a lap with no
+official time isn't used (Hülkenberg Sakhir 2025 Q2). Drivers with a null
+qualifying position (Excluded, DNS, no time …) and their teammate are left
+out for that session. Highest part both reached; `gap_pct = (driver -
+teammate) / teammate * 100`. Summary per pair per season: median, sessions
+compared, `meets_min_sample` (>= 5 sessions; session-to-session SD 0.51 pp).
+910 session rows (455 comparisons in 45 sessions), 28 pairs.
+
+### `mart_era_comparison` (+ `mart_era_circuit_season`)
+
+Per circuit and season, then every pair of seasons (year_a < year_b) on
+circuits matched by `circuit_key`; no year is hard-coded. Pole time (official
+Q time of P1), median clean race lap of the top 10, pit stops per driver,
+on-track overtakes.
+
+- **Overtakes removed** (first reason wins): not during racing laps, inside an
+  SC/VSC/red-flag period, either driver on a pit in- or out-lap. All races:
+  2025 5,855 overtakes, removed 61 / 348 / 2,927 (not racing / neutralized /
+  pit lap); 2026 5,440, removed 109 / 398 / 2,060. On the 19 shared circuits:
+  2025 4,170 → 1,636 on track, 2026 4,812 → 2,648.
+- **Pit stops** exclude red-flag stops, pit-lane starts, and passes made while
+  the Safety Car led the field through the pit lane without a compound change
+  (Melbourne 2025 32, Montréal 2025 36, Baku 2026 15, Monte Carlo 2026 5).
+  Without this, Melbourne 2025 had 4.3 and Montréal 2025 4.1 stops per driver.
+- **Layout flag.** `lap_count_differs` uses the official lap counts; 3 of 19
+  differ (Melbourne 57/58, Montréal 70/68, Spielberg 70/71). All three are
+  explained by race control: aborted starts (Melbourne 2025, Spielberg 2025)
+  and two extra formation laps (Montréal 2026). `layout_change_suspected`
+  (differs and no such message) is false everywhere; none of the three stands
+  out in `lap_time_change_vs_typical` either.
+
+### Sanity checks against what's known about F1 (6 December 2026)
+
+- **Softs degrade fastest: yes in 2025, not in 2026.** 2025 medians (fuel
+  corrected): soft 0.078, hard 0.055, medium 0.045 s/lap (within-stint: soft
+  0.083 > medium 0.057 > hard 0.039). 2026: medium 0.040, hard 0.037, soft
+  0.021 (within-stint 0.033 / 0.037 / 0.047 for soft / medium / hard). In the 7
+  races of 2026 where soft and hard both qualify, soft is lower in 6. This is
+  selection: 2026 softs were raced far more (351 stints vs 193) and long (mean
+  age 13.7 laps, up to 37), i.e. teams ran them where they lasted. The slopes
+  describe tyres as used, not a controlled test.
+- **Fuel effect is plausible:** -0.060 s/lap (2025) is the rule-of-thumb value
+  (~0.03 s/kg × ~1.8 kg/lap); 2026 is smaller (-0.044), as 2026 cars carry less
+  fuel. Raw slopes near 0 show why the correction is needed.
+- **Negative slopes** (Silverstone 2025, Spa 2025, Kuala Lumpur 2026 …) are
+  wet or drying races, where the track gets faster during a stint; and
+  intermediates in general.
+- **Most teammate gaps are under 1%: yes.** All 22 pairs with >= 5 sessions;
+  median absolute pair gap 0.245% (2025) and 0.241% (2026). Over 1% only for
+  short spells: Lawson next to Verstappen (2 sessions, +1.12%), the Haas
+  stand-ins Câmara (+2.61%, 1 session) and Hirakawa (+1.11%, 1).
+  Verstappen-Tsunoda -0.72% (Verstappen faster in all 21) is the biggest
+  regular gap, which matches the 2025 season.
+- **2026 cars are slower: yes.** On the 19 shared circuits the median pole is
+  2.5% slower and the median top-10 race lap 2.2% slower. Exceptions are
+  weather: Las Vegas 2025 qualifying was wet (2026 pole 13% faster), São Paulo
+  2026 qualifying wet (+25.8%); Melbourne and Silverstone 2025 races were wet
+  (2026 race pace 7.8% and 7.5% faster).
+- **Overtaking up in 2026:** on-track overtakes +62% on the shared circuits
+  (1,636 → 2,648), raw swaps +15%; fewer swaps fall on pit laps. Not a
+  back-and-forth artifact: 16-17% of passes are undone within 60 s in both
+  seasons. The 2026 rules were meant to make overtaking easier.
+- Pit stops per driver: median 1.35 (2025) and 1.45 (2026); Monza 2026 0.41
+  (a red flag gave free tyre changes, not counted as stops).
+
+### Checks added (all FAIL)
+
+`mart_unique_keys` (every mart table), `mart_tyre_degradation_sample` (slopes
+exactly where the sample is met; fuel effect on >= 5,000 laps and >= 5 races),
+`mart_teammate_gaps_sample` (counts, mirror rows, no null-position driver),
+`mart_era_comparison_sample` (pole, lap count, >= 100 clean top-10 laps,
+>= 15 starters, overtake counts add up). 52 checks pass.
+
 ## Known limitations
 
 - Qualifying in-laps can't be identified (`is_pit_in_lap` is null), so
