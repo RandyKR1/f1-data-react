@@ -22,7 +22,8 @@ Build the modelled tables in data/f1.duckdb by running SQL files.
    one is reported as "excepted" with its reason instead of failing; the check
    itself stays strict. An exception that no longer matches any row is
    reported as a WARN (stale), so the list can't hide anything silently.
-   Prints a summary table, writes docs/quality_report.md, and exits with
+   Prints a summary table, writes docs/quality_report.md (or --report-path /
+   $QUALITY_REPORT_PATH), and exits with
    status 1 if any FAIL check returns rows (or errors, or lacks a header).
 
    Scope. By default the checks judge only the sessions present in the
@@ -46,6 +47,7 @@ Run from anywhere:
     python pipeline/build.py --no-load   # only rerun the SQL
     python pipeline/build.py --checks-only   # only rerun the checks and the report
     python pipeline/build.py --full-scope    # the full local build: completeness checks too
+    python pipeline/build.py --report-path /tmp/report.md   # report elsewhere (also $QUALITY_REPORT_PATH)
 """
 
 import argparse
@@ -54,6 +56,7 @@ import os
 import re
 import sys
 import time
+from pathlib import Path
 from datetime import datetime, timezone
 
 import duckdb
@@ -70,7 +73,12 @@ SQL_DIRS = [ingest.REPO_ROOT / "sql" / "staging",   # run in this order:
 
 CHECK_DIR = ingest.REPO_ROOT / "sql" / "checks"
 EXCEPTIONS_PATH = ingest.REPO_ROOT / "docs" / "reference" / "check_exceptions.csv"
+# Where the quality report is written. Default: docs/quality_report.md (tracked,
+# for the full local build). --report-path or the QUALITY_REPORT_PATH environment
+# variable send it elsewhere, e.g. the daily refresh writes it to $RUNNER_TEMP so
+# the run leaves no tracked file modified.
 REPORT_PATH = ingest.REPO_ROOT / "docs" / "quality_report.md"
+REPORT_ENV = "QUALITY_REPORT_PATH"
 MAX_EXAMPLES = 3   # violating rows shown per failing check
 SEVERITIES = ("FAIL", "WARN")
 
@@ -182,7 +190,15 @@ def status_of(result):
     return "pass"
 
 
-def run_checks(con, full_scope):
+def shown(path):
+    """A path for messages: relative to the repo when inside it."""
+    try:
+        return str(path.relative_to(ingest.REPO_ROOT))
+    except ValueError:
+        return str(path)
+
+
+def run_checks(con, full_scope, report_path=REPORT_PATH):
     """Run every check in sql/checks/, print a summary and write the report.
 
     full_scope: also run the completeness checks (see the module docstring).
@@ -221,8 +237,8 @@ def run_checks(con, full_scope):
     warned = sum(status_of(r) == "WARN" for r in results) + sum(len(r["stale"]) for r in results) + len(unknown)
     print(f"\n{len(results) - failed - sum(status_of(r) == 'WARN' for r in results)} passed, "
           f"{failed} failed, {warned} warning(s)")
-    write_report(results, unknown, scope)
-    print(f"Report: {REPORT_PATH.relative_to(ingest.REPO_ROOT)}")
+    write_report(results, unknown, scope, report_path)
+    print(f"Report: {shown(report_path)}")
     return failed
 
 
@@ -231,7 +247,7 @@ def md(value):
     return str(value).replace("|", "\\|").replace("\n", " ")
 
 
-def write_report(results, unknown, scope):
+def write_report(results, unknown, scope, report_path):
     """Write docs/quality_report.md: one row per check, then details."""
     counts = {s: sum(status_of(r) == s for r in results) for s in ("pass", "FAIL", "WARN")}
     stale = [(r["check"], e) for r in results for e in r["stale"]]
@@ -281,10 +297,20 @@ def write_report(results, unknown, scope):
                      "it no longer matches any row; remove it from the exceptions list.")
     for e in unknown:
         lines.append(f"- **WARN** exception for unknown check `{e['check']}`.")
-    REPORT_PATH.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+    report_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 # --- Main ---------------------------------------------------------------------
+
+def report_path(args):
+    """The report's path: --report-path, else $QUALITY_REPORT_PATH, else the default."""
+    if args.report_path:
+        return args.report_path.resolve()
+    if os.environ.get(REPORT_ENV):
+        return Path(os.environ[REPORT_ENV]).resolve()
+    return REPORT_PATH
+
 
 def parse_args():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[1])
@@ -293,6 +319,9 @@ def parse_args():
     parser.add_argument("--full-scope", action="store_true",
                         help="also check completeness (official race list, sessions without "
                              "laps, mart sample sizes); the full local build uses this")
+    parser.add_argument("--report-path", type=Path, default=None,
+                        help="where to write the quality report (default: $QUALITY_REPORT_PATH "
+                             "if set, else docs/quality_report.md)")
     parser.add_argument("--checks-only", action="store_true",
                         help="only run the checks (and write the report) on the current database")
     return parser.parse_args()
@@ -320,7 +349,7 @@ def main():
         con = duckdb.connect(str(DB_PATH))
         con.execute("SET TimeZone = 'UTC'")
         try:
-            failed = run_checks(con, args.full_scope)
+            failed = run_checks(con, args.full_scope, report_path(args))
         finally:
             con.close()
         sys.exit(1 if failed else 0)
@@ -341,7 +370,7 @@ def main():
             result = f"{table}: {rows:,} rows" if table else "no table created"
             print(f"{str(name):40} {seconds:6.2f} s   {result}")
         print(f"\nDone: {len(files)} file(s) in {time.perf_counter() - total_started:.2f} s")
-        failed = run_checks(con, args.full_scope)
+        failed = run_checks(con, args.full_scope, report_path(args))
     finally:
         con.close()
     if failed:

@@ -31,9 +31,17 @@ comes from the race's driver list (see `cleaning_rules.md`, "Partial data").
 
 Any failing step stops the run before the commit step, so nothing is pushed.
 This covers an ingest error, a FAIL check in `build.py` (exit status 1) and an
-export error. The run shows red in the Actions tab. Each run's
-`docs/quality_report.md` is attached as the **quality-report** artifact, with
-the failing check and example rows. Fix the cause, then start a manual run.
+export error. The run shows red in the Actions tab. Each run's quality report
+is attached as the **quality-report** artifact, with the failing check and
+example rows. Fix the cause, then start a manual run.
+
+The report is written to the runner's temp folder (`build.py --report-path
+"$RUNNER_TEMP/quality_report.md"`), not to the tracked `docs/quality_report.md`,
+so a run modifies no tracked file outside `public/data`. (The first real run
+failed at the push: build.py had rewritten `docs/quality_report.md`, and
+`git pull --rebase` refused to run with that unstaged change. The pull now also
+uses `--autostash` as a safeguard, and the commit step warns if any tracked file
+outside `public/data` is modified.)
 
 Tested locally with the workflow's steps on a fresh clone with no `data/`
 (6 December 2026):
