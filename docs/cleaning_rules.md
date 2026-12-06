@@ -334,7 +334,13 @@ summary counts are unchanged; the one driver-count WARN now reads "19
 drivers, 20 in the weekend's qualifying entry list; in the entry list but not
 this session: STR #18" (Barcelona 2025).
 
-## Step 5: analysis marts (`sql/marts/`)
+## Step 5: analysis marts (`sql/marts/`), PROTOTYPE
+
+> **PROTOTYPE — built as a pipeline test, not the final analysis.** These marts
+> exercise the pipeline end to end (models → marts → checks) and keep building,
+> with their checks, for that purpose. The real analysis SQL will be written
+> separately once building and testing are complete; nothing here is exported
+> to the app. Their numbers and sanity checks are not findings.
 
 `build.py` runs `sql/marts/` after the models and before the checks. Each file
 starts with the question, grain, method (with evidence) and caveats. Marts

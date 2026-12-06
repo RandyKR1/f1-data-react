@@ -1,3 +1,5 @@
+-- PROTOTYPE — built as a pipeline test, not the final analysis.
+--
 -- mart_era_comparison: the same circuits in two seasons
 --
 -- Question: on circuits raced in two seasons, how did pole time, race pace, pit stops and

@@ -1,3 +1,5 @@
+-- PROTOTYPE — built as a pipeline test, not the final analysis.
+--
 -- mart_teammate_gaps: qualifying pace between teammates
 --
 -- Question: how far apart are teammates in qualifying, per pair and season?

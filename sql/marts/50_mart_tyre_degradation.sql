@@ -1,3 +1,5 @@
+-- PROTOTYPE — built as a pipeline test, not the final analysis.
+--
 -- mart_tyre_degradation: how fast each tyre compound loses time with age, per season and circuit
 --
 -- Question: in a race, how many seconds per lap does a tyre lose as it ages, by season,

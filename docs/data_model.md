@@ -171,7 +171,13 @@ erDiagram
 | `pit_clean` | cleaned | pit-lane pass | `(session_key, driver_number, lap_number)` | stg_pit | Pit rows for cars not in the session removed |
 | `position_clean` | cleaned | position update | `(session_key, date, driver_number)` | stg_position | Impossible positions removed |
 
-Analysis marts (`sql/marts/`, built after the models):
+Analysis marts (`sql/marts/`, built after the models), PROTOTYPE:
+
+> **PROTOTYPE — built as a pipeline test, not the final analysis.** These marts
+> exercise the pipeline end to end (models → marts → checks) and keep building,
+> with their checks, for that purpose. The real analysis SQL will be written
+> separately once building and testing are complete; nothing here is exported
+> to the app. Their numbers and sanity checks are not findings.
 
 | Model | Layer | Grain | Key | Built from | Purpose |
 |---|---|---|---|---|---|

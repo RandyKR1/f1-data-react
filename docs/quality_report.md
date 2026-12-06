@@ -1,6 +1,6 @@
 # Quality report
 
-Generated 2026-12-06 18:52 UTC by `pipeline/build.py` from `data/f1.duckdb`. Checks are in `sql/checks/`; each returns the rows that
+Generated 2026-12-06 18:59 UTC by `pipeline/build.py` from `data/f1.duckdb`. Checks are in `sql/checks/`; each returns the rows that
 break its rule, so 0 rows is a pass. **FAIL** stops the build; **WARN** only reports.
 Known exceptions are in `docs/reference/check_exceptions.csv`, each with its reason.
 
