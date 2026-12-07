@@ -18,7 +18,7 @@ name: Daily data refresh
 
 on:
   schedule:
-    - cron: "0 8 * * *"          # 08:00 UTC every day
+    - cron: "17 8 * * *"          # 08:00 UTC every day
   workflow_dispatch:
     inputs:
       session_keys:
